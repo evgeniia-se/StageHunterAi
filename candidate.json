@@ -1,0 +1,26 @@
+{
+  "education": {
+    "school": "École 42 Paris",
+    "common_core_completed": true,
+    "common_core_completion_date": "2026-11-06",
+    "degree_equivalence": null,
+    "internship_agreement": "to_confirm"
+  },
+  "technical_skills": [
+    "C", "C++", "Python", "SQL",
+    "TypeScript", "HTML", "CSS",
+    "Git", "Docker", "Linux",
+    "Pandas", "Matplotlib"
+  ],
+  "interests": [
+    "Artificial Intelligence",
+    "Prompt Engineering",
+    "Data Visualization",
+    "Business Analysis",
+    "Process Automation",
+    "Social Impact"
+  ],
+  "target_contracts": ["internship"],
+  "location": "Île-de-France",
+  "languages": ["French", "English", "Russian"]
+}
