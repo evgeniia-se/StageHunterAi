@@ -1,0 +1,15 @@
+{
+  "profile_type": "synthetic example",
+  "education": {
+    "school": "École 42 Paris",
+    "common_core_completed": true,
+    "degree_equivalence": null,
+    "internship_agreement": "to_confirm"
+  },
+  "evidence": [
+    {"id": "sample_project_01", "skills": ["Python", "SQL"], "description": "Fictional data analysis project for demonstration."}
+  ],
+  "target_roles": ["Software Engineering", "Data Analysis", "BI", "AI Automation", "QA", "Business Analysis", "IT Consulting"],
+  "interests": ["Social impact", "Digital inclusion", "Healthcare", "Education"],
+  "preferred_contract": "internship"
+}

@@ -1,0 +1,47 @@
+database_path = "data/stagehunter.db"
+
+[search]
+locations = ["Paris", "Île-de-France", "Ile de France", "La Défense", "Hauts-de-Seine", "Seine-Saint-Denis", "Val-de-Marne", "Val-d'Oise", "Seine-et-Marne", "Yvelines", "Essonne", "Ivry-sur-Seine", "Aulnay-sous-Bois", "Saint-Denis", "Saint-Ouen", "Montreuil", "Boulogne-Billancourt", "Issy-les-Moulineaux", "Nanterre", "Courbevoie", "Puteaux", "Levallois-Perret", "Neuilly-sur-Seine", "Clichy", "Massy", "Saclay", "Versailles", "Vélizy", "Vincennes", "Créteil", "Bagneux", "Montrouge", "Malakoff", "Suresnes", "Rueil-Malmaison", "Gennevilliers", "Cergy", "Noisy-le-Grand", "Antony", "Orly", "Roissy", "Pantin", "Aubervilliers", "Charenton", "Villejuif", "Palaiseau", "Châtillon", "Clamart", "Évry", "Trappes", "Meudon", "Guyancourt", "Asnières", "Colombes", "Bezons", "Argenteuil", "Bry-sur-Marne", "Fontenay-sous-Bois", "Les Ulis", "Élancourt"]
+roles = ["software", "ingénieur logiciel", "product engineer", "technical project manager", "chef de projet", "testeur", "backend", "back end", "full stack", "fullstack", "frontend", "front end", "développeur", "développeuse", "development", "data", "business intelligence", "BI", "analytics", "analyst", "analyste", "intelligence artificielle", "AI", "IA", "machine learning", "LLM", "automation", "automatisation", "QA", "quality assurance", "test logiciel", "business analysis", "consultant", "consulting", "informatique", "IT", "digital", "numérique", "engineering"]
+# Use additional role/location words as needed; no commute calculation yet.
+
+# Employer board identifiers confirmed from public career pages, not API smoke tests.
+# Review employer/provider usage terms before collection. No job descriptions are sent to AI.
+[[boards]]
+provider = "greenhouse"
+slug = "dataiku"
+company = "Dataiku"
+career_url = "https://job-boards.greenhouse.io/dataiku"
+
+[[boards]]
+provider = "greenhouse"
+slug = "artefactjobs"
+company = "Artefact"
+career_url = "https://job-boards.greenhouse.io/artefactjobs"
+
+[[boards]]
+provider = "greenhouse"
+slug = "mirakllabs"
+company = "Mirakl Labs"
+career_url = "https://job-boards.greenhouse.io/mirakllabs"
+
+[[boards]]
+provider = "lever"
+slug = "theodo"
+company = "Theodo"
+region = "global"
+career_url = "https://jobs.lever.co/theodo"
+
+[[boards]]
+provider = "lever"
+slug = "dilitrust"
+company = "DiliTrust"
+region = "global"
+career_url = "https://jobs.lever.co/dilitrust"
+
+[adzuna]
+enabled = false
+where = "Île-de-France"
+what = "stage"
+pages = 2
+results_per_page = 50
