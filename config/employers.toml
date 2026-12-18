@@ -1,0 +1,54 @@
+# Supplemental registry. Public career-page references checked 2026-12-18.
+# These are source identifiers, not guaranteed vacancies or impact certifications.
+[[boards]]
+provider = "ashby"
+slug = "doctolib"
+company = "Doctolib"
+career_url = "https://jobs.ashbyhq.com/doctolib"
+impact = "Healthcare access"
+
+[[boards]]
+provider = "ashby"
+slug = "alan"
+company = "Alan"
+career_url = "https://jobs.ashbyhq.com/alan"
+impact = "Healthcare and prevention"
+
+[[boards]]
+provider = "ashby"
+slug = "backmarket"
+company = "Back Market"
+career_url = "https://jobs.ashbyhq.com/backmarket"
+impact = "Circular economy"
+
+[[boards]]
+provider = "ashby"
+slug = "qonto"
+company = "Qonto"
+career_url = "https://jobs.ashbyhq.com/qonto"
+
+[[boards]]
+provider = "ashby"
+slug = "pennylane"
+company = "Pennylane"
+career_url = "https://jobs.ashbyhq.com/pennylane"
+
+[[boards]]
+provider = "lever"
+slug = "360learning"
+company = "360Learning"
+career_url = "https://jobs.lever.co/360learning"
+impact = "Education technology"
+
+[[boards]]
+provider = "lever"
+slug = "ekimetrics"
+company = "Ekimetrics"
+career_url = "https://jobs.lever.co/ekimetrics"
+
+[[boards]]
+provider = "lever"
+slug = "vestiairecollective"
+company = "Vestiaire Collective"
+career_url = "https://jobs.lever.co/vestiairecollective"
+impact = "Circular economy"

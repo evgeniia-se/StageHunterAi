@@ -40,7 +40,7 @@ class Jobs:
                 merged += outcome == "merged"
                 conflicts += conflict
             # A complete, successful employer feed is the only absence evidence.
-            if result.complete and result.status == "success" and run["provider"] in ("greenhouse", "lever"):
+            if result.complete and result.status == "success" and run["provider"] in ("greenhouse", "lever", "ashby"):
                 missing = self.conn.execute(
                     """SELECT id, missing_count, status FROM job_sources
                     WHERE provider=? AND scope=? AND status != 'closed'
@@ -74,10 +74,21 @@ class Jobs:
         ).fetchone()
         key = job_identity_url(p.url)
         linked = conn.execute("SELECT job_id FROM job_links WHERE canonical_url=?", (key,)).fetchone() if key else None
+        # Adzuna IDs are namespaced by FR; the same advertisement may appear in multiple searches.
+        similar_source = None
+        if p.provider == "adzuna":
+            similar_source = conn.execute(
+                "SELECT job_id FROM job_sources WHERE provider=? AND external_id=? ORDER BY id LIMIT 1",
+                (p.provider, p.external_id),
+            ).fetchone()
         conflict = bool(existing and linked and existing["job_id"] != linked["job_id"])
+        conflict = conflict or bool(not existing and linked and similar_source and linked["job_id"] != similar_source["job_id"])
         if existing:
             job_id = existing["job_id"]
             outcome = "refreshed"
+        elif similar_source:
+            job_id = similar_source["job_id"]
+            outcome = "merged"
         elif linked:
             job_id = linked["job_id"]
             outcome = "merged"

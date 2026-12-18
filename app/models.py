@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-Provider = Literal["greenhouse", "lever", "adzuna"]
+Provider = Literal["greenhouse", "lever", "ashby", "adzuna"]
 Freshness = Literal["active", "unknown", "closed"]
 
 
@@ -47,7 +47,7 @@ class Posting(BaseModel):
 
     @property
     def authoritative(self) -> bool:
-        return self.provider in ("greenhouse", "lever")
+        return self.provider in ("greenhouse", "lever", "ashby")
 
 
 class Collection:

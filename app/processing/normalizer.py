@@ -67,4 +67,11 @@ def job_identity_url(value: str) -> str | None:
         r"/[^/]+/[0-9a-fA-F-]{36}(?:/apply)?", parts.path
     ):
         return urlunsplit((parts.scheme, parts.netloc, parts.path.removesuffix("/apply"), parts.query, ""))
+    if parts.hostname == "jobs.ashbyhq.com" and re.fullmatch(
+        r"/[^/]+/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?:/application|/apply)?", parts.path
+    ):
+        # Ashby URLs identify a single posting; known referral labels are not identities.
+        query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k.lower() not in {"src", "source"}]
+        path = parts.path.removesuffix("/application").removesuffix("/apply")
+        return urlunsplit((parts.scheme, parts.netloc, path, urlencode(query), ""))
     return None

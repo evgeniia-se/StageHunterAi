@@ -34,3 +34,43 @@ These are seed boards for technical feasibility, not endorsements, eligibility d
 ### Preparation environment check
 
 Official documentation and public career pages were reviewed. Direct live HTTP verification in the restricted preparation environment could not be completed (the environment uses a SOCKS proxy and lacks the optional SOCKS HTTPX dependency; the environment also restricts network hosts). The offline tests exercise mock API responses instead. Adzuna credentials were neither requested nor supplied. The milestone is **not** marked fully validated.
+
+## v0.0.2 source expansion — 2026-12-18
+
+Greenhouse and Lever were validated on the user's Ubuntu machine: 108 Greenhouse records and 166 Lever records, 274 unique records in total. A second Greenhouse collection refreshed all 108 without creating duplicate IDs.
+
+### Ashby
+
+- Documentation: https://developers.ashbyhq.com/docs/public-job-posting-api
+- Public reading endpoint: `GET https://api.ashbyhq.com/posting-api/job-board/{JOB_BOARD_NAME}`.
+- The documented response version is "1". Use `jobUrl`'s stable UUID as the source identifier; `publishedAt` represents last publication. Include primary and secondary locations, and use `employmentType` as a hint rather than an infallible contract classification.
+- Exclude `isListed = false` entries. Unexpected response shape, version, missing visibility or malformed visible rows must not justify closure of unseen ads.
+- Board references below were confirmed by public career-page links. No direct live API response is claimed until the local smoke test.
+
+| Employer | Provider / slug | Example public career-page evidence | Mission-area tag |
+| --- | --- | --- | --- |
+| Doctolib | Ashby / doctolib | https://jobs.ashbyhq.com/doctolib | Healthcare access |
+| Alan | Ashby / alan | https://jobs.ashbyhq.com/alan | Healthcare and prevention |
+| Back Market | Ashby / backmarket | https://jobs.ashbyhq.com/backmarket | Circular economy |
+| Qonto | Ashby / qonto | https://jobs.ashbyhq.com/qonto | — |
+| Pennylane | Ashby / pennylane | https://jobs.ashbyhq.com/pennylane | — |
+| 360Learning | Lever / 360learning | https://jobs.lever.co/360learning | Education technology |
+| Ekimetrics | Lever / ekimetrics | https://jobs.lever.co/ekimetrics | — |
+| Vestiaire Collective | Lever / vestiairecollective | https://jobs.lever.co/vestiairecollective | Circular economy |
+
+The mission-area tags are editorial preferences based on the described activity, not certification or proof of individual role impact. These companies include established technology firms; not all are nonprofits. Source availability and current vacancies are dynamic.
+
+### Nonprofit and public-interest watchlist (manual for now)
+
+| Source | Career page | Next integration decision |
+| --- | --- | --- |
+| Croix-Rouge française | https://www.croix-rouge.fr/jobs | Confirm an authorized recruitment data feed or alerts |
+| Emmaüs Connect | https://emmaus-connect.org/offres-emploi/ | Review permitted alerts or manual imports |
+| Jobs that make sense | https://jobs.makesense.org/ | Investigate official authorized alerts |
+| PASS – Fonction publique | https://www.pass.fonction-publique.gouv.fr/ | Investigate authorized public-sector offers feed |
+
+Do not treat these sources as automatically connected. No undocumented endpoint, login bypass, or scraping workaround was implemented.
+
+### Adzuna
+
+Adzuna's [terms](https://developer.adzuna.com/docs/terms_of_service) explicitly cover personal job search and evaluation access; quotas and continuing access depend on the account and terms. Multiple configurable queries may overlap. The adapter deduplicates identical source IDs and validates logical page budgets. Credentials remain private and the source is disabled by default; live testing requires the user's own account.

@@ -2,26 +2,29 @@
 
 **Local-first internship discovery, AI matching and application tracking for Paris and Île-de-France.**
 
-> **Status: v0.0.1 — collection prototype (M0 + initial M1).**  
-> Working offline demonstration and SQLite pipeline; live source verification pending on the user's machine. AI matching, Telegram and application tracking are not implemented yet.
+> **Status: v0.0.2 — expanded collection and screening.**
+> Three public ATS adapters + optional Adzuna. The Greenhouse and Lever live pipeline was validated in the previous release. Ashby and expanded boards still require a live smoke test. AI matching, Telegram and application tracking remain planned.
 
 StageHunter AI is a personal project designed to reduce the time spent searching for internships after completing the Common Core at École 42 Paris. It will prioritize relevant opportunities, make educational uncertainty explicit, and support thoughtful rather than mass applications.
 
-Target roles: Software Engineering, Backend, Full Stack, Data Analysis, BI, AI Automation, QA, Business Analysis and IT Consulting. Social-impact organizations are a priority for the future source registry and matching engine.
+Target roles: Software Engineering, Backend, Full Stack, Data Analysis, BI, AI Automation, QA, Business Analysis and IT Consulting. Socially useful work is a configurable preference, not an automatic judgment about a company or employer.
 
-## What works now
+## What's new in v0.0.2
 
-- Configurable, read-only Greenhouse and Lever adapters; Adzuna adapter disabled by default (requires credentials and a terms/coverage review).
-- Common validated data model, HTML text cleanup, timestamps and original source URLs.
-- Versioned SQLite schema, persistent records, idempotent upserts and conservative ATS URL deduplication.
-- Collection-run and source-observation logs, bounded HTTP retries and pagination, protection against overlapping collection processes.
-- Basic keyword screening for internships, target roles and Paris/Île-de-France locations.
-- Freshness based on successful employer observations; partial/failed searches never cause false closures.
-- Offline demo using synthetic data, CLI for searching stored records, and automated tests.
+- **Ashby** — supports documented public job-board API v1, stable posting IDs, published timestamps, secondary locations and visibility restrictions.
+- **13 configured employer boards** (previously five). Eight additions: Doctolib, Alan, Back Market, Qonto, Pennylane, 360Learning, Ekimetrics and Vestiaire Collective.
+- **Adzuna multi-query search** — optional, capped pages, overlapping-search deduplication, source attribution and safe error handling. Requires the user's own credentials and review of usage limits.
+- **Conservative duplicate review** — similar title/location/description candidates reported separately; no speculative auto-merging.
+- **Bilingual screening** — communication titles mentioning AI go to review, apprenticeships mislabeled as internships are excluded, broad role keywords require clarification; French synonyms supported.
+- **Mission-area prioritization** — curated labels plus explicit Theodo public-sector/healthcare titles. The label is a preference, not proof of a position's impact.
+- **Education wording hints** — surface end-of-studies or degree wording, never infer formal equivalence or reject on education yet.
+- **Compatibility** — unchanged SQLite schema version and stable IDs; original local search configuration preserved. Existing data remains usable.
+
+See [release notes](docs/CHANGELOG.md) and [upgrade instructions (Russian)](docs/UPDATE-v0.0.2-RU.md).
 
 ## Quick start
 
-Requirements: Linux (Ubuntu recommended), Python 3.12+, pip. macOS should also support the file lock; native Windows is not currently supported (use WSL or a Linux VM).
+Requirements: Linux (Ubuntu recommended), Python 3.12+, pip. macOS may also be used (advisory file lock); Windows via WSL or Linux VM.
 
 From the repository root:
 
@@ -32,43 +35,68 @@ source .venv/bin/activate
 python -m pip install .
 ```
 
-No API key, paid service, Telegram account or live network access is needed **after dependencies are installed** to run the demo:
+If updating from v0.0.1, **do not recreate the project, delete your database, or overwrite your local config**. Apply the update patch, review the changes and install the new package into the existing virtual environment.
+
+Test without live APIs or keys after installing dependencies:
 
 ```bash
 python -m app demo
 python -m app demo
 python -m app list --demo
-python -m app list --demo --review
-python -m app runs --demo
 python -m unittest discover -s tests -v
 ```
 
-The example has five fictional jobs (two matches, two review candidates and one excluded CDI). The second execution refreshes the same five source records without creating duplicates. Fictional employers and non-resolving URLs are deliberately used; `data/demo.db` is separate from the live database.
+The example now has seven fictional records across three ATS adapters (three strong matches, two review candidates, two excluded). The second execution refreshes the same seven records. A hidden Ashby posting is intentionally not ingested. Demo data remains in `data/demo.db`, isolated from live data.
 
-## Collect real jobs
+## Live collection
 
-The example configuration contains employer board identifiers for Dataiku, Artefact, Mirakl Labs, Theodo and DiliTrust, derived from public career pages. These are starting points, not a comprehensive search of Paris. Before live use, confirm current source terms/limits and the employer board identifiers (see [source evaluation](docs/source-evaluation.md)). Personal, non-redistributed use only; no applications are submitted.
+First review current source conditions and the public board references in [source evaluation](docs/source-evaluation.md). No credentials are needed for the documented read endpoints of the three ATS providers. The seed registry is not comprehensive, and a public career page does not guarantee current API accessibility or a matching internship.
 
 ```bash
-cp config/search.example.toml config/search.local.toml
-# Edit search.local.toml to change companies, keywords and city names.
+# New installations only; do not overwrite an existing local config.
+test -f config/search.local.toml || cp config/search.example.toml config/search.local.toml
+
+python -m app boards
 python -m app init-db
+python -m app collect --source ashby --board doctolib
+python -m app collect --source ashby
 python -m app collect --source greenhouse
 python -m app collect --source lever
-python -m app list
+python -m app list --limit 100
+python -m app list --impact
 python -m app list --review
+python -m app duplicates
 python -m app runs
 ```
 
-Run `python -m app collect` to collect all enabled sources. Each source produces an independent run summary with counts, completeness and error category. The command exits nonzero if any run is partial or failed; no failure is silently represented as “no vacancies.”
+`collect` without arguments fetches every enabled source. `--board` limits collection to a configured employer slug. Each run reports its own counters, completeness and sanitized failure, without treating errors as no jobs. When a provider fails, remaining providers can run independently.
 
-Use `python -m app show 1` (replace 1 with an ID from the list) to inspect a stored job. Use `python -m app list --all` for all stored jobs including excluded and closed ones.
+`list` shows relevant internships (curated mission-area preferences first); `--review` shows ambiguous rows; `--all` shows all records including excluded and closed; `--limit` increases the displayed count. `show 1` opens the saved data for job ID 1. `duplicates` only reports candidate pairs; it does not merge or delete DB rows.
 
-Live results are stored only locally in `data/stagehunter.db`. The real database, local config, secrets and personal CV must not be committed.
+### Employer registry
+
+`config/search.example.toml` contains the original five employer boards and search criteria. `config/employers.toml` contains eight supplemental, reviewed board identifiers with optional mission labels.
+
+Existing `config/search.local.toml` still takes precedence, and by default the supplemental registry is merged into it. Add a matching board entry with `enabled = false` to disable a specific supplemental board; set top-level `include_registry = false` to disable all supplemental boards. Local matching board definitions override the registry including labels. The CLI must run from the project root.
+
+A watchlist of true nonprofit/public-interest sources appears in [source evaluation](docs/source-evaluation.md). Automated ingestion from those sites is deferred pending a permitted interface; no scraping barriers are bypassed.
 
 ### Optional: Adzuna
 
-After obtaining and reviewing evaluation access at [developer.adzuna.com](https://developer.adzuna.com/), enable `[adzuna]` in `config/search.local.toml`, set a small pagination cap, and export credentials locally:
+Obtain your own evaluation access at [developer.adzuna.com](https://developer.adzuna.com/) and review account limits and [terms](https://developer.adzuna.com/docs/terms_of_service). Then set `enabled = true` in the `[adzuna]` section of your local TOML. Optionally adopt the example's multi-query settings; old local configurations remain accepted with the original single search.
+
+```toml
+[adzuna]
+enabled = true
+where = "Île-de-France"
+what = "stage"
+pages = 1
+results_per_page = 30
+extra_queries = ["stage data", "stage informatique", "stage intelligence artificielle", "internship software", "stage business analyst"]
+max_pages_per_run = 6
+```
+
+Six logical page requests maximum with this configuration (transport retries can add actual HTTP attempts). The application validates configured page limits; stop on auth/quota/network failure. Choose limits for your account.
 
 ```bash
 read -r -p "Adzuna App ID: " ADZUNA_APP_ID
@@ -78,48 +106,55 @@ export ADZUNA_APP_ID ADZUNA_APP_KEY
 python -m app collect --source adzuna
 ```
 
-The application does not automatically load `.env`; the example file is documentation only. Adzuna returns partial descriptions and search results, so its listings remain freshness `unknown` rather than pretending that a result proves a vacancy is open. Do not retain, redistribute or send provider content to another service except as allowed by your access terms.
+The commands above use Bash; if your shell is Zsh, run `bash` first, then activate the virtual environment within Bash. Alternatively set the variables in a private local shell configuration. Do not send API keys in chat, commit them or enable verbose HTTP logging. The application does not automatically load `.env`.
 
-## Current architecture
+Adzuna provides description snippets; overlap between search queries is expected. Repeated IDs across configured search scopes retain provenance while grouping the job. Listings are marked freshness `unknown`, not confirmed open. Source records and links are retained locally and displayed with provider attribution. No public job-feed redistribution or external LLM processing of job content is performed.
+
+## Architecture
 
 ```mermaid
 flowchart TD
-    G[Greenhouse boards] --> C[Collectors]
+    G[Greenhouse boards] --> C[Source adapters]
     L[Lever boards] --> C
+    H[Ashby boards] --> C
     A[Optional Adzuna search] --> C
     C --> V[Validate and normalize]
     V --> D[SQLite repository]
     D --> S[Deterministic screening]
-    S --> CLI[Local CLI]
     D --> R[Run and observation history]
+    D --> P[Potential duplicate review]
+    S --> CLI[Local CLI]
+    P --> CLI
     S -.-> AI[Future AI matching]
     AI -.-> T[Future Telegram and tracking]
 ```
 
 One modular Python application, one local relational database, no separate server required. Collectors know providers; processing code knows domain rules; the repository owns SQL; the service coordinates the pipeline. No network request is performed inside a write transaction.
 
-### Database
+### Database and freshness
 
 | Table | Responsibility |
 | --- | --- |
 | `jobs` | Stable canonical job IDs |
 | `job_sources` | Provider identities, original URLs, normalized fields and freshness |
 | `job_links` | Recognized ATS URL aliases for conservative cross-source merging |
-| `collection_runs` | Status, start/end timestamps, counters, completeness and sanitized errors |
+| `collection_runs` | Start/end timestamps, counters, completeness and sanitized errors |
 | `source_observations` | Seen/missing observations in individual runs |
 
-Each source identity is unique by provider, scope and external ID. Source records are updated in place; cross-source merging requires a recognizable, identical ATS detail URL. Similar titles alone are insufficient. Fuzzy deduplication is deferred. If a changed URL conflicts with another stable identity, the run reports a conflict rather than silently merging the jobs.
+Each source identity is unique by provider, scope and external ID. Source records are updated in place; cross-source merging requires a recognizable identical ATS detail URL or a stable Adzuna advertisement ID within the France integration. Potential duplicates are reported using employer, title overlap, overlapping location and, when available, complete description 4-word-shingle similarity. Similar names alone do not authorize a merge. Unlisted Ashby direct-link-only postings are never ingested.
 
-**Freshness:** a direct employer listing is active when observed; two successful complete observations of its absence classify it as closed (first absence is unknown). Reappearing jobs are reopened. Partial runs, failed requests and aggregator search omissions do not increment the absence counter. The reported state is historical evidence as of the displayed last-check time, not a guaranteed live application status.
+Direct employer listings are active when observed; two successful complete observations of absence classify them as closed (first absence is unknown). Reappearing jobs are reopened. Partial runs, failed requests and aggregator search omissions never increment absence counts. State reflects the last verified observation, not guaranteed live application status.
 
-**Screening:** the initial rules use the job title, source contract field and location words/postcodes. Unclear contract and geography go to review. These rules can miss unconventional titles and unlisted suburbs; they do not establish commute time, degree equivalence or internship agreement eligibility.
+### Screening and limitations
+
+Rules are bilingual and use title, structured contract type, location words/postcodes and limited description evidence. Roles must match configured preferences and recognizable technical/business role phrases. Broad titles, ambiguous contract/location requirements and technical responsibilities that appear only in descriptions go to review. Explicit non-internship titles override an unreliable generic provider hint. There is no route/commute calculation, scoring model or validated degree-equivalence logic yet. Mission tags indicate configured areas of interest rather than audited impact. No obvious job-search heuristic can replace the candidate's judgment.
 
 ## Repository layout
 
 ```text
 app/
-  collectors/      # Greenhouse, Lever, Adzuna and HTTP transport
-  processing/      # Text/URL normalization and screening
+  collectors/      # Greenhouse, Lever, Ashby, Adzuna and HTTP transport
+  processing/      # Normalization, screening, duplicate and impact review
   repositories/    # SQLite schema and persistence
   services/        # Collection orchestration
   config.py        # Typed TOML configuration
@@ -127,11 +162,14 @@ app/
   demo.py          # Synthetic HTTP responses
   main.py          # CLI
 config/
+  employers.toml
   search.example.toml
   candidate.example.json
 tests/             # Offline unittest tests with HTTP mocks
 docs/
   START_HERE_RU.md
+  UPDATE-v0.0.2-RU.md
+  CHANGELOG.md
   source-evaluation.md
   architecture-roadmap.md
 .github/workflows/ci.yml
@@ -143,13 +181,14 @@ pyproject.toml
 The [full architecture and product roadmap](docs/architecture-roadmap.md) is preserved as the original design document. It describes planned future features, not the current implementation.
 
 - [x] M0: Python project, configurable sources, private-data conventions, synthetic demo and CI workflow definition
-- [x] M1 (initial): adapters, normalization, SQLite, unique identities, basic freshness, title/location screening, unit/integration tests
-- [ ] M0 validation: make live read-only requests on the user's machine; verify coverage, terms, credentials and at least one real relevant internship across the chosen sources
-- [ ] M1 completion: improve role/geographic coverage, fuzzy deduplication review, stale-source handling and employer coverage
+- [x] M0 live feasibility: Greenhouse and Lever verified on the user's machine
+- [x] M1: normalization, SQLite, unique identities, basic freshness, title/location screening
+- [x] M1 expansion: Ashby adapter, eight additional employer boards, optional Adzuna multi-query search, duplicate review, mission labels and initial education hints
+- [ ] M1 live validation: verify new employer feeds, Adzuna credentials, coverage and false positives
 - [ ] M2: structured LLM extraction with evidence, candidate profile, education eligibility, deterministic scoring, budget limits
 - [ ] M3: Telegram bot, notifications, application history and basic statistics
 - [ ] M4: scheduling, resilient operation, backup/restore and v0.1 MVP release
-- [ ] Post-MVP: authorized alerts, social-impact employer registry, analytics, truthful CV tailoring and optional n8n
+- [ ] Post-MVP: authorized alerts and nonprofit sources, analytics, truthful CV tailoring and optional n8n
 
 ## Testing and verification
 
@@ -157,10 +196,10 @@ The [full architecture and product roadmap](docs/architecture-roadmap.md) is pre
 python -m unittest discover -s tests -v
 ```
 
-The tests run without credentials or network access using synthetic HTTP responses and temporary SQLite databases. They cover pagination, HTTP failure and retry behavior, malformed data, idempotence, conservative deduplication, closure and reopening, and basic filters. The GitHub Actions workflow runs tests on push and pull request. Scheduled production collection is intentionally deferred: GitHub-hosted CI runners are ephemeral and do not provide persistent SQLite storage or a continuously running Telegram bot.
+HTTP mocks and temporary local databases cover response shapes, hidden postings, pagination, retries, deduplication, reopening, malformed data, existing configuration, bounded multi-query search, new screening and duplicate review. Tests need no credentials or real network. The GitHub Actions workflow runs tests and demo smoke checks on push and pull request. Scheduled production collection is deferred: GitHub-hosted CI runners are ephemeral and do not provide persistent SQLite storage or a continuously running Telegram bot.
 
-**Validation status:** 35 offline tests passed and the demo was executed twice in Python 3.12. Direct external API smoke tests could not run in the preparation sandbox due to its restricted network/proxy. No real API responses or live internship collection results are claimed.
+**Validation status:** on December 18, 2026 the developer's local v0.0.1 run collected 274 canonical records from five employer boards and returned 18 keyword-screened matches; the second Greenhouse collection refreshed 108 existing records without new IDs. In v0.0.2, 59 offline tests passed. New Ashby boards and Adzuna remain to be verified on a machine with authorized live API access. Counts in the previous version are not promises of current or future market coverage.
 
 ## Data and privacy
 
-No real candidate profile or CV is included. The example candidate profile is a fictional example, for future matching tests. Use the private config and local database only. Do not publish job listings, API responses, credentials or application history. Source code license selection remains open.
+No real candidate profile or CV is included. The fictional profile is reserved for future matching tests. Use the private config and local database only. Do not publish job listings, API responses, credentials or application history. Source code license selection remains open.

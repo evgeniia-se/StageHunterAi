@@ -1,6 +1,7 @@
 """Synthetic source fixtures using the same adapters as real collection."""
 import httpx
 
+from app.collectors.ashby import Ashby
 from app.collectors.base import JsonClient, Source
 from app.collectors.greenhouse import Greenhouse
 from app.collectors.lever import Lever
@@ -32,6 +33,16 @@ def mock_response(request: httpx.Request) -> httpx.Response:
              "descriptionPlain": "Localisation à confirmer.",
              "hostedUrl": "https://example.invalid/demo/ba-202"},
         ])
+    if request.url.host == "api.ashbyhq.com":
+        return httpx.Response(200, json={"apiVersion": "1", "jobs": [
+            {"title": "AI Engineer Intern", "location": "Paris", "isListed": True,
+             "employmentType": "Intern", "descriptionPlain": "Fictional healthcare research project.",
+             "jobUrl": "https://jobs.ashbyhq.com/demo-ashby/11111111-1111-4111-8111-111111111111"},
+            {"title": "Alternance Data Analyst", "location": "Paris", "isListed": True,
+             "employmentType": "Intern", "descriptionPlain": "Fictional apprenticeship, not an internship.",
+             "jobUrl": "https://jobs.ashbyhq.com/demo-ashby/22222222-2222-4222-8222-222222222222"},
+            {"title": "Hidden fictional job", "isListed": False},
+        ]})
     return httpx.Response(404)
 
 
@@ -40,4 +51,5 @@ def demo_sources(client: httpx.Client) -> list[Source]:
     return [
         Greenhouse(Board(provider="greenhouse", slug="demo-gh", company="Example Inclusion Lab [DEMO]"), http),
         Lever(Board(provider="lever", slug="demo-lever", company="Example Association [DEMO]"), http),
+        Ashby(Board(provider="ashby", slug="demo-ashby", company="Example Health Lab [DEMO]"), http),
     ]
