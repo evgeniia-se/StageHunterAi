@@ -15,7 +15,7 @@ ROLE_TERMS = {
                       "chargé d'études quantitatives", "social listening"],
     "advanced_ml": ["data scientist", "data science", "machine learning", "deep learning",
                     "ml engineer", "research scientist", "research engineer", "computer vision"],
-    "ai_automation": ["ai automation", "automation engineer", "agentique", "ai agent",
+    "ai_automation": ["ai integration", "integration ia", "integration d ia", "ai solutions engineer", "integration de l intelligence artificielle", "agents ia", "ai agents", "agentic ai", "prompt engineering", "automatisation ia", "ai automation", "automation engineer", "agentique", "ai agent",
                       "agent ia", "genai", "generative ai", "ia générative", "llm",
                       "prompt engineer", "ai engineer", "ingénieur ia", "consultant ia",
                       "ai consulting", "automatisation", "intelligence artificielle"],

@@ -216,3 +216,7 @@ Copy `config/matching.example.json` to `config/candidate.local.json` to change t
 profile. No external AI processing or database migration is performed.
 See [Russian upgrade instructions](docs/UPDATE-v0.0.3-RU.md) for limitations,
 scoring details, and safe patch installation.
+
+## Telegram 0.0.5
+
+[Setup and privacy](docs/TELEGRAM-RU.md) · `python -m app bot --preview` · `python -m app bot`

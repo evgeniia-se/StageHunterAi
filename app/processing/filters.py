@@ -18,6 +18,7 @@ APPRENTICESHIP = ["alternance", "alternant", "alternante", "apprenticeship", "ap
 PERMANENT = ["CDI", "CDD", "permanent", "fixed term contract", "graduate program"]
 # These phrases describe a role, unlike isolated technology buzzwords.
 STRONG_ROLES = [
+    "ai integration", "integration ia", "integration d ia", "ai solutions engineer", "agents ia", "ai agents", "agentic ai",
     "software engineer", "software engineering", "software developer", "backend", "back end",
     "full stack", "fullstack", "frontend", "front end", "développeur", "développeuse", "developer",
     "ingénieur logiciel", "product engineer", "data analyst", "analyste data", "analyste de données", "analyse de données", "science des données", "data scientist",
