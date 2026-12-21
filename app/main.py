@@ -1,6 +1,7 @@
 """Small command-line interface for the collection milestone."""
 import argparse
 import logging
+import json
 from pathlib import Path
 import re
 import sqlite3
@@ -14,6 +15,8 @@ from app.collectors.factory import sources
 from app.config import load_settings
 from app.demo import demo_sources, mock_response
 from app.processing.filters import education_hint, screen
+from app.matching.profile import load_profile
+from app.matching.ranking import rank_jobs
 from app.processing.duplicates import duplicate_candidates
 from app.processing.impact import impact_label
 from app.repositories.database import collection_lock, connection
@@ -89,8 +92,57 @@ def print_duplicates(repo: Jobs, settings, *, limit: int, include_all: bool):
     print(f"Displayed {min(limit, len(pairs))} of {len(pairs)} potential duplicate pairs; no data was merged or deleted.")
 
 
+def print_ranked(repo, settings, args):
+    profile = load_profile(args.profile)
+    rows = rank_jobs(repo.list_jobs(), settings.search, profile,
+                     impact_for=lambda job: impact_label(job, settings))
+    counts = {view: sum(r.view == view for r in rows)
+              for view in ("shortlist", "review", "reserve", "excluded")}
+    if args.internships_only and args.id is None:
+        rows = [r for r in rows if r.internship_signal and r.view != "excluded"]
+    if args.id is not None:
+        rows = [r for r in rows if r.id == args.id]
+        if not rows:
+            print("Job not found.", file=sys.stderr)
+            return 2
+    elif args.view != "all":
+        rows = [r for r in rows if r.view == args.view]
+    if args.pay and args.id is None:
+        if args.pay == "unknown":
+            rows = [r for r in rows if r.pay["status"] in ("unknown", "basis_unknown", "range_crosses_target")]
+        else:
+            rows = [r for r in rows if r.pay["status"] == args.pay]
+    total = len(rows)
+    rows = rows[:args.limit]
+    if args.json:
+        print(json.dumps({"demo": args.demo, "counts": counts, "view_total": total,
+                          "results": [r.to_dict() for r in rows]}, ensure_ascii=False))
+        return 0
+    print(("SYNTHETIC DEMO | " if args.demo else "") +
+          "Fit score (not hiring probability) | " + " | ".join(f"{k}={v}" for k, v in counts.items()))
+    for r in rows:
+        print(f"[{r.id}] {clean(r.title)} — {clean(r.company)} | {r.score}/100 | {r.view}")
+        print(f"    {clean(r.location or 'Unknown location')} | {r.source_status} | {clean(r.role or 'unclassified')}")
+        print(f"    Pay: {r.pay['status']} — {clean(r.pay['evidence'])}")
+        print(f"    {r.date_kind.capitalize()}: {clean(r.published_at or 'unknown')} | Last seen: {clean(r.last_seen_at or 'unknown')}")
+        print(f"    Skills mentioned & documented: {clean(', '.join(r.matched_skills) or 'none detected')}")
+        print(f"    Learning: {clean(', '.join(r.learning_skills) or 'none detected')}")
+        print(f"    Not documented (not necessarily required): {clean(', '.join(r.undocumented_skills) or 'none detected')}")
+        print(f"    Education: {clean(r.education['evidence'])}")
+        for note in r.languages:
+            print(f"    Language: {clean(note['evidence'])}")
+        if r.impact:
+            print(f"    Mission-area preference: {clean(r.impact)}")
+        print(f"    Reasons: {clean('; '.join(r.reasons))}")
+        if args.id is not None:
+            print(f"    Score components: {clean(r.components)}")
+        print(f"    {clean(r.url)}")
+    print(f"Displayed {len(rows)} of {total}; all records retained.")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="StageHunter AI — internship collection prototype")
+    parser = argparse.ArgumentParser(description="StageHunter AI — internship discovery and matching")
     parser.add_argument("--config", type=Path, help="Defaults to config/search.local.toml, then example config")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("init-db", help="Initialize the local database")
@@ -106,6 +158,15 @@ def build_parser() -> argparse.ArgumentParser:
     listing.add_argument("--limit", type=int, default=30)
     listing.add_argument("--impact", action="store_true", help="Only configured mission areas")
     listing.add_argument("--demo", action="store_true", help="Read isolated demo database")
+    rank = sub.add_parser("rank", help="Explainable local candidate matching")
+    rank.add_argument("--profile", type=Path, help="Defaults to candidate.local.json or matching.example.json")
+    rank.add_argument("--view", choices=["shortlist", "review", "reserve", "excluded", "all"], default="shortlist")
+    rank.add_argument("--internships-only", action="store_true", help="Only non-excluded rows with internship wording in title or contract")
+    rank.add_argument("--pay", choices=["unknown", "at_target", "below_target"], help="Filter compensation separately")
+    rank.add_argument("--id", type=int, help="Explain one job regardless of view")
+    rank.add_argument("--limit", type=int, default=20)
+    rank.add_argument("--json", action="store_true", help="Machine-readable output")
+    rank.add_argument("--demo", action="store_true")
     dup = sub.add_parser("duplicates", help="Review similar listings without modifying the database")
     dup.add_argument("--demo", action="store_true")
     dup.add_argument("--limit", type=int, default=30)
@@ -143,7 +204,7 @@ def main(argv: list[str] | None = None) -> int:
             transport = httpx.MockTransport(mock_response) if is_demo else None
             with collection_lock(path), connection(path) as conn, httpx.Client(
                 transport=transport, timeout=httpx.Timeout(15, connect=5),
-                headers={"Accept": "application/json", "User-Agent": "StageHunterAI/0.0.2 (personal job search)"},
+                headers={"Accept": "application/json", "User-Agent": "StageHunterAI/0.0.4 (personal job search)"},
                 follow_redirects=False,
             ) as client:
                 adapters = demo_sources(client) if is_demo else sources(settings, JsonClient(client), args.source, args.board)
@@ -166,6 +227,10 @@ def main(argv: list[str] | None = None) -> int:
                 if args.limit < 1:
                     parser.error("--limit must be positive")
                 print_jobs(repo, settings, review=args.review, all_jobs=args.all, limit=args.limit, impact_only=args.impact)
+            elif args.command == "rank":
+                if args.limit < 1:
+                    parser.error("--limit must be positive")
+                return print_ranked(repo, settings, args)
             elif args.command == "duplicates":
                 if args.limit < 1:
                     parser.error("--limit must be positive")

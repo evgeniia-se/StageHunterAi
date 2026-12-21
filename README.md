@@ -203,3 +203,16 @@ HTTP mocks and temporary local databases cover response shapes, hidden postings,
 ## Data and privacy
 
 No real candidate profile or CV is included. The fictional profile is reserved for future matching tests. Use the private config and local database only. Do not publish job listings, API responses, credentials or application history. Source code license selection remains open.
+
+## v0.0.3 — Local explainable matching
+
+Use `python -m app rank` to rank saved internships against an editable candidate
+profile. The existing `list` command remains the first-pass screen.
+Run `python -m app rank --view review`, `--view reserve`, or `--view excluded`
+to inspect other categories, `--pay unknown` to isolate uncertain compensation,
+and `--id JOB_ID` for component-level explanations. `--json` provides structured
+output for future integrations; `--demo` reads only the synthetic database.
+Copy `config/matching.example.json` to `config/candidate.local.json` to change the
+profile. No external AI processing or database migration is performed.
+See [Russian upgrade instructions](docs/UPDATE-v0.0.3-RU.md) for limitations,
+scoring details, and safe patch installation.

@@ -23,3 +23,12 @@
 
 ## v0.0.1
 - Initial local collection pipeline, Greenhouse and Lever integration, optional single-query Adzuna, SQLite, CLI, synthetic demo, and 35 offline tests.
+
+## 0.0.3
+
+- Local candidate profile and deterministic, explainable scoring across eight dimensions.
+- Separate shortlist, review, reserve and excluded categories without deleting records.
+- Bilingual skill mentions, education and language signals, conservative monthly pay extraction.
+- Freshness distinguishes employer observation and publication date.
+- CLI rank with id lookup, pay filtering and JSON; 28 new matching tests, 87 total.
+- Existing SQLite schema and collection commands unchanged; no network calls from matching.

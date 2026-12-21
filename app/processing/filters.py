@@ -31,6 +31,9 @@ STRONG_ROLES = [
     "product manager", "product operations", "strategy operations analyst", "operations analyst",
     "strategy operations", "analyste opérations", "business scientist", "data science",
     "prompt engineer", "prompt engineering", "ai agent", "agentique", "llm engineer",
+    "reporting analyst", "analyste reporting", "data quality", "product analyst", "dataviz",
+    "chargé d’études quantitatives", "chargé d’études statistiques", "social listening",
+    "digital transformation", "transformation digitale", "transformation numérique", "genai", "ia générative",
 ]
 # A technical keyword in a nontechnical job is not enough for a positive match.
 NONTECH_FUNCTIONS = [

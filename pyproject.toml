@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "stagehunter-ai"
-version = "0.0.2"
+version = "0.0.4"
 description = "Local-first internship discovery pipeline for Paris."
 readme = "README.md"
 requires-python = ">=3.12"

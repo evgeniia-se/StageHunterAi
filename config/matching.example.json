@@ -1,0 +1,14 @@
+{
+  "school": "École 42 Paris",
+  "common_core_completed": true,
+  "degree_equivalence": null,
+  "internship_agreement": "to_confirm",
+  "skills": ["Python", "pandas", "Matplotlib", "SQL", "EDA", "statistics", "data visualization", "C", "C++", "TypeScript", "HTML", "CSS", "Fastify", "REST API", "Git", "GitHub", "GitLab", "Docker", "Docker Compose", "Linux", "Bash", "LLM", "PowerPoint", "Excel"],
+  "learning": ["Next.js", "Tableau", "linear regression", "logistic regression", "React"],
+  "languages": {"fr": "B2", "en": "B1"},
+  "priority_roles": ["data_analysis", "software"],
+  "secondary_roles": ["ai_automation", "business_analysis", "qa", "data_engineering", "other_technical"],
+  "monthly_gross_target_eur": 1800,
+  "monthly_net_target_eur": 1400,
+  "max_days_since_seen": 7
+}
