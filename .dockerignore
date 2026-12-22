@@ -1,0 +1,14 @@
+**
+!Dockerfile
+!pyproject.toml
+!README.md
+!app/
+app/**
+!app/*/
+!app/*.py
+!app/*/*.py
+!app/repositories/schema.sql
+!config/
+config/**
+!config/*.example.*
+!config/employers.toml

@@ -54,12 +54,12 @@ company="Doctolib"
 enabled=false
 ''')
             settings = load_settings(path)
-            self.assertEqual(len(settings.boards), 9)
+            self.assertEqual(len(settings.boards), 19)
             selected = [b for b in settings.boards if b.slug == "doctolib"]
             self.assertEqual(len(selected), 1)
             self.assertFalse(selected[0].enabled)
             with httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(404))) as client:
-                self.assertEqual(len(sources(settings, JsonClient(client), "ashby")), 4)
+                self.assertEqual(len(sources(settings, JsonClient(client), "ashby")), 7)
                 self.assertEqual(len(sources(settings, JsonClient(client), "ashby", "alan")), 1)
 
     def test_registry_can_be_disabled(self):
@@ -70,7 +70,7 @@ enabled=false
 
     def test_default_registry_and_impact(self):
         settings = load_settings(Path("config/search.example.toml"))
-        self.assertEqual(len(settings.boards), 13)
+        self.assertEqual(len(settings.boards), 23)
         self.assertEqual(impact_label({"provider":"ashby","scope":"doctolib","company":"Doctolib","title":"AI Intern"}, settings),
                          "Healthcare access")
         self.assertIn("Public-interest", impact_label({"provider":"lever","scope":"global:theodo","company":"Theodo","title":"Stage GovTech"}, settings))

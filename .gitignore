@@ -18,3 +18,6 @@ data/
 *.log
 cv/
 exports/
+
+backups/
+.secrets/

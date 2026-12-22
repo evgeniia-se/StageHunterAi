@@ -158,6 +158,10 @@ def build_parser() -> argparse.ArgumentParser:
     listing.add_argument("--limit", type=int, default=30)
     listing.add_argument("--impact", action="store_true", help="Only configured mission areas")
     listing.add_argument("--demo", action="store_true", help="Read isolated demo database")
+    sub.add_parser("backup", help="Save a verified private SQLite snapshot under backups/")
+    restore = sub.add_parser("restore", help="Restore snapshot to a NEW database only")
+    restore.add_argument("snapshot", type=Path)
+    restore.add_argument("--to", type=Path)
     bot = sub.add_parser("bot", help="Personal Telegram bot (local polling)")
     bot.add_argument("--preview", action="store_true", help="Offline menu and sample cards")
     bot.add_argument("--daily", action="store_true", help="Collect and send a summary at 08:00 Europe/Paris")
@@ -205,6 +209,11 @@ def main(argv: list[str] | None = None) -> int:
         path = DEMO_DB if is_demo else settings.database_path
         if not is_demo and path.resolve() == DEMO_DB.resolve():
             raise ValueError("The live database cannot use the reserved demo path")
+        if args.command in ("backup", "restore"):
+            from app.backup import snapshot
+            result = snapshot(path) if args.command == "backup" else snapshot(args.snapshot, args.to or path)
+            print("Verified SQLite copy:", result)
+            return 0
         if args.command == "bot":
             from app.telegram import run
             if args.daily and (args.demo or args.preview or args.digest_preview):
@@ -214,7 +223,7 @@ def main(argv: list[str] | None = None) -> int:
             transport = httpx.MockTransport(mock_response) if is_demo else None
             with collection_lock(path), connection(path) as conn, httpx.Client(
                 transport=transport, timeout=httpx.Timeout(15, connect=5),
-                headers={"Accept": "application/json", "User-Agent": "StageHunterAI/0.0.6 (personal job search)"},
+                headers={"Accept": "application/json", "User-Agent": "StageHunterAI/0.0.7 (personal job search)"},
                 follow_redirects=False,
             ) as client:
                 adapters = demo_sources(client) if is_demo else sources(settings, JsonClient(client), args.source, args.board)

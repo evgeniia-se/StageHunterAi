@@ -21,7 +21,7 @@ def refresh(path, settings, *, transport=None):
     good = total = 0
     with collection_lock(path), connection(path) as db, httpx.Client(
         transport=transport, timeout=httpx.Timeout(15, connect=5),
-        headers={"Accept": "application/json", "User-Agent": "StageHunterAI/0.0.6"},
+        headers={"Accept": "application/json", "User-Agent": "StageHunterAI/0.0.7"},
     ) as client:
         for run in collect_sources(Jobs(db), sources(settings, JsonClient(client))):
             total += 1

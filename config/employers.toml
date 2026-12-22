@@ -52,3 +52,63 @@ slug = "vestiairecollective"
 company = "Vestiaire Collective"
 career_url = "https://jobs.lever.co/vestiairecollective"
 impact = "Circular economy"
+
+[[boards]]
+provider = "lever"
+slug = "pigment"
+company = "Pigment"
+career_url = "https://jobs.lever.co/pigment"
+
+[[boards]]
+provider = "lever"
+slug = "bigblue"
+company = "Bigblue"
+career_url = "https://jobs.lever.co/bigblue"
+
+[[boards]]
+provider = "lever"
+slug = "brevo"
+company = "Brevo"
+career_url = "https://jobs.lever.co/brevo"
+
+[[boards]]
+provider = "lever"
+slug = "scaleway"
+company = "Scaleway"
+career_url = "https://jobs.lever.co/scaleway"
+
+[[boards]]
+provider = "lever"
+slug = "kpler"
+company = "Kpler"
+career_url = "https://jobs.lever.co/kpler"
+
+[[boards]]
+provider = "lever"
+slug = "Pretto"
+company = "Pretto"
+career_url = "https://jobs.lever.co/Pretto"
+
+[[boards]]
+provider = "lever"
+slug = "equativ"
+company = "Equativ"
+career_url = "https://jobs.lever.co/equativ"
+
+[[boards]]
+provider = "ashby"
+slug = "arago"
+company = "Arago"
+career_url = "https://jobs.ashbyhq.com/arago"
+
+[[boards]]
+provider = "ashby"
+slug = "vizzia"
+company = "Vizzia"
+career_url = "https://jobs.ashbyhq.com/vizzia"
+
+[[boards]]
+provider = "ashby"
+slug = "remanence"
+company = "Remanence"
+career_url = "https://jobs.ashbyhq.com/remanence"

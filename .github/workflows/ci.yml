@@ -23,3 +23,9 @@ jobs:
           python -m app demo
           python -m app demo
           python -m app list --demo
+      - name: Container smoke test with isolated synthetic database
+        run: |
+          docker compose config --quiet
+          docker build -t stagehunter-ci .
+          docker run --rm stagehunter-ci boards
+          docker run --rm --network none --entrypoint sh stagehunter-ci -ec 'python -m app demo && python -m app bot --demo --digest-preview'

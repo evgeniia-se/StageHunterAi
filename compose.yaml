@@ -1,0 +1,25 @@
+services:
+  stagehunter:
+    build: .
+    user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:mode=1777,size=64m
+    volumes:
+      - ./data:/srv/stagehunter/data
+      - ./backups:/srv/stagehunter/backups
+      - ./config:/srv/stagehunter/config:ro
+    environment:
+      STAGEHUNTER_BOT_TOKEN:
+      ADZUNA_APP_ID:
+      ADZUNA_APP_KEY:
+    command: ["bot", "--daily"]
+    restart: unless-stopped
+    stop_grace_period: 45s
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"

@@ -7,7 +7,7 @@ from app.matching.profile import Profile
 from app.matching.signals import degree_finding, language_findings, pay_finding, role_family, skill_mentions
 from app.processing.filters import contains, local_location, screen, INTERNSHIP, APPRENTICESHIP, PERMANENT
 
-RULE_VERSION = "0.0.6"
+RULE_VERSION = "0.0.7"
 
 
 @dataclass(frozen=True)

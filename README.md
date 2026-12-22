@@ -2,13 +2,17 @@
 
 **Find internships around Paris, compare requirements and track applications in Telegram.**
 
-**v0.0.6** · Python, SQLite, Greenhouse, Lever, Ashby and optional Adzuna.
+**v0.0.7** · Python, SQLite, Greenhouse, Lever, Ashby and optional Adzuna.
 
 StageHunter grew out of my own internship search at 42 Paris. The first strict filter returned zero matches from 891 saved records. Treating degree wording as a review signal and refining contract rules surfaced 17 candidates in the same dataset. Ranking is rule-based. LLM analysis is planned.
 
 Run `python -m app bot --digest-preview` for a local preview or `python -m app bot --daily` for a morning summary at 08:00 Europe/Paris. See [daily setup](docs/DAILY-RU.md).
 
 Target roles: Software Engineering, Backend, Full Stack, Data Analysis, BI, AI Automation, QA, Business Analysis and IT Consulting. Socially useful work is a configurable preference, not an automatic judgment about a company or employer.
+
+## Deployment and snapshots
+
+[Local Docker checks and VPS migration](docs/DEPLOY-RU.md). The default registry has 23 boards. Use `python -m app backup` before moving a database.
 
 ## What's new in v0.0.2
 
