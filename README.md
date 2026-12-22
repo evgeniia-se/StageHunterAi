@@ -1,11 +1,12 @@
 # StageHunter AI
 
-**Local-first internship discovery, AI matching and application tracking for Paris and Île-de-France.**
+**Find internships around Paris, compare requirements and track applications in Telegram.**
 
-> **Status: v0.0.2 — expanded collection and screening.**
-> Three public ATS adapters + optional Adzuna. The Greenhouse and Lever live pipeline was validated in the previous release. Ashby and expanded boards still require a live smoke test. AI matching, Telegram and application tracking remain planned.
+**v0.0.6** · Python, SQLite, Greenhouse, Lever, Ashby and optional Adzuna.
 
-StageHunter AI is a personal project designed to reduce the time spent searching for internships after completing the Common Core at École 42 Paris. It will prioritize relevant opportunities, make educational uncertainty explicit, and support thoughtful rather than mass applications.
+StageHunter grew out of my own internship search at 42 Paris. The first strict filter returned zero matches from 891 saved records. Treating degree wording as a review signal and refining contract rules surfaced 17 candidates in the same dataset. Ranking is rule-based. LLM analysis is planned.
+
+Run `python -m app bot --digest-preview` for a local preview or `python -m app bot --daily` for a morning summary at 08:00 Europe/Paris. See [daily setup](docs/DAILY-RU.md).
 
 Target roles: Software Engineering, Backend, Full Stack, Data Analysis, BI, AI Automation, QA, Business Analysis and IT Consulting. Socially useful work is a configurable preference, not an automatic judgment about a company or employer.
 

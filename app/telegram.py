@@ -1,4 +1,5 @@
 """Single-owner Telegram polling, no external job applications."""
+from concurrent.futures import ThreadPoolExecutor
 import getpass
 import json
 import os
@@ -161,12 +162,20 @@ def handle(feed, update, code, api, demo=False):
     api("sendMessage", **payload)
 
 
-def run(path, settings, preview, demo):
+def run(path, settings, preview, demo, daily=False, digest_preview=False):
     if not path.is_file():
         raise ValueError("Сначала выполни python -m app demo или python -m app collect")
     profile = load_profile()
     with collection_lock(path.with_suffix(".bot")), connection(path) as db:
         feed = Feed(db, settings, profile)
+        if digest_preview:
+            from app.daily import init, candidates, message
+            init(feed)
+            print("Локальный предпросмотр без сбора и отправки")
+            print(message(candidates(feed))["text"])
+            for day, state in db.execute("SELECT day,state FROM digest_days ORDER BY day DESC LIMIT 3"):
+                print(day, state)
+            return 0
         if preview:
             for cmd in ("start", "jobs", "ai", "full", "stats"):
                 text, keys = screen(feed, cmd)
@@ -175,7 +184,7 @@ def run(path, settings, preview, demo):
         token = os.environ.get("STAGEHUNTER_BOT_TOKEN") or getpass.getpass("Telegram token (скрытый ввод): ")
         if not re.fullmatch(r"[0-9]+:[A-Za-z0-9_-]+", token):
             raise ValueError("Проверь формат токена")
-        with httpx.Client(base_url=f"https://api.telegram.org/bot{token}/", timeout=40,
+        with ThreadPoolExecutor(max_workers=1) as pool, httpx.Client(base_url=f"https://api.telegram.org/bot{token}/", timeout=40,
                           trust_env=False, follow_redirects=False) as client:
             def api(method, **kwargs):
                 return call(client, method, **kwargs)
@@ -186,8 +195,15 @@ def run(path, settings, preview, demo):
                 key = "offset:" + str(me["id"])
                 code = secrets.token_hex(8) if not feed.get("owner") else ""
                 print("@" + me["username"], "Отправь в личном чате /start " + code, flush=True)
+                morning = None
+                if daily:
+                    from app.daily import Morning
+                    morning = Morning(feed, pool, path)
+                    print("Утренняя подборка включена · 08:00 Europe/Paris", flush=True)
                 delay = 1
                 while True:
+                    if morning:
+                        morning.tick(api)
                     try:
                         updates = api("getUpdates", offset=int(feed.get(key, "0")), timeout=25,
                                       allowed_updates=["message", "callback_query"])

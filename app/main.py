@@ -160,6 +160,8 @@ def build_parser() -> argparse.ArgumentParser:
     listing.add_argument("--demo", action="store_true", help="Read isolated demo database")
     bot = sub.add_parser("bot", help="Personal Telegram bot (local polling)")
     bot.add_argument("--preview", action="store_true", help="Offline menu and sample cards")
+    bot.add_argument("--daily", action="store_true", help="Collect and send a summary at 08:00 Europe/Paris")
+    bot.add_argument("--digest-preview", action="store_true", help="Offline preview from saved jobs")
     bot.add_argument("--demo", action="store_true")
     rank = sub.add_parser("rank", help="Explainable local candidate matching")
     rank.add_argument("--profile", type=Path, help="Defaults to candidate.local.json or matching.example.json")
@@ -205,12 +207,14 @@ def main(argv: list[str] | None = None) -> int:
             raise ValueError("The live database cannot use the reserved demo path")
         if args.command == "bot":
             from app.telegram import run
-            return run(path, settings, args.preview, is_demo)
+            if args.daily and (args.demo or args.preview or args.digest_preview):
+                parser.error("--daily requires a live bot")
+            return run(path, settings, args.preview, is_demo, args.daily, args.digest_preview)
         if args.command in ("collect", "demo"):
             transport = httpx.MockTransport(mock_response) if is_demo else None
             with collection_lock(path), connection(path) as conn, httpx.Client(
                 transport=transport, timeout=httpx.Timeout(15, connect=5),
-                headers={"Accept": "application/json", "User-Agent": "StageHunterAI/0.0.5 (personal job search)"},
+                headers={"Accept": "application/json", "User-Agent": "StageHunterAI/0.0.6 (personal job search)"},
                 follow_redirects=False,
             ) as client:
                 adapters = demo_sources(client) if is_demo else sources(settings, JsonClient(client), args.source, args.board)
