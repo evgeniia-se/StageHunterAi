@@ -52,6 +52,10 @@ def age_days(value: str | None, now: datetime) -> float | None:
         return None
 
 
+def internship_signal(job: dict) -> bool:
+    return contains(job["title"], INTERNSHIP) or contains(job.get("contract_hint", ""), INTERNSHIP)
+
+
 def assess(job: dict, search: Search, profile: Profile, *, now: datetime,
            impact: str = "") -> Ranked:
     if now.tzinfo is None:
@@ -68,7 +72,7 @@ def assess(job: dict, search: Search, profile: Profile, *, now: datetime,
     local = local_location(loc, search)
     # Country names like "Paris, Texas" are handled by local_location. An explicit
     # foreign location isn't automatically a rejection: multi-location jobs exist.
-    internship = contains(title, INTERNSHIP) or contains(contract, INTERNSHIP)
+    internship = internship_signal(job)
     explicit_other = contains(title, APPRENTICESHIP + PERMANENT) and not contains(title, INTERNSHIP)
     if explicit_other or job["status"] == "closed":
         view = "excluded"

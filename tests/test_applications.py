@@ -126,3 +126,12 @@ class Applications(TestCase):
             self.assertEqual(run(new, self.settings, False, False, daily=True), 0)
         with connection(new) as db:
             self.assertEqual(db.execute("SELECT COUNT(*) FROM collection_runs").fetchone()[0], 0)
+
+    def test_skip_permanent_postings_but_retain_saved_and_total(self):
+        text, _ = screen(self.feed, "stats")
+        self.assertIn("В базе 7", text)
+        self.assertNotIn(2, self.feed.by_id)
+        self.feed.mark(2, "save")
+        self.feed.snapshot()
+        self.assertEqual(self.feed.select("saved")[0].id, 2)
+        self.assertNotIn(2, [j.id for j in self.feed.select("jobs")])

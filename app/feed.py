@@ -6,7 +6,7 @@ from itertools import zip_longest
 
 from app import applications
 from app.services import analysis
-from app.matching.ranking import rank_jobs, age_days
+from app.matching.ranking import rank_jobs, age_days, internship_signal
 from app.processing.impact import impact_label
 from app.processing.filters import contains, local_location
 from app.repositories.jobs import Jobs
@@ -71,18 +71,25 @@ class Feed:
             self.db.execute(f"UPDATE bot_marks SET {field}=? WHERE job_id=?", (value, job_id))
         return True
 
-    def snapshot(self):
+    def snapshot(self, *, include=None):
         now = datetime.now(timezone.utc)
+        self.marks = applications.marks(self.db)
         version = self.db.execute("PRAGMA data_version").fetchone()[0]
-        if version != getattr(self, "_version", None) or time.monotonic() >= self._expires:
-            jobs = Jobs(self.db).list_jobs()
+        tracked = set(self.marks)
+        if include is not None:
+            tracked.add(include)
+        if (version != getattr(self, "_version", None) or time.monotonic() >= self._expires
+                or not tracked.issubset(self.by_id)):
+            # Feed.select always requires an internship signal outside tracked jobs.
+            # Skip costly description analysis for unrelated permanent positions.
+            jobs = [job for job in Jobs(self.db).list_jobs()
+                    if job["id"] in tracked or internship_signal(job)]
             self.sources = {job["id"]: job for job in jobs}
             self.rows = rank_jobs(jobs, self.settings.search, self.profile,
                                   now=now, impact_for=lambda j: impact_label(j, self.settings))
             self._version = version
             self._expires = time.monotonic() + 60
         self.by_id = {r.id: r for r in self.rows}
-        self.marks = applications.marks(self.db)
         self.first = dict(self.db.execute("SELECT id, first_seen_at FROM jobs"))
         self.now = now
 

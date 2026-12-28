@@ -2,9 +2,11 @@
 
 **Find internships around Paris, compare requirements and track applications in Telegram.**
 
-**v0.0.7** · Python, SQLite, Greenhouse, Lever, Ashby and optional Adzuna.
+**v0.0.8** · Python, SQLite, Greenhouse, Lever, Ashby and optional Adzuna.
 
-StageHunter grew out of my own internship search at 42 Paris. The first strict filter returned zero matches from 891 saved records. Treating degree wording as a review signal and refining contract rules surfaced 17 candidates in the same dataset. Ranking is rule-based. LLM analysis is planned.
+StageHunter grew out of my own internship search at 42 Paris. The first strict filter returned zero matches from 891 saved records. Treating degree wording as a review signal and refining contract rules surfaced 17 candidates in the same dataset. Ranking is rule-based. Optional AI extraction uses short, verified quotes from individual job descriptions. Profile comparison stays local.
+
+[Первый запуск на Ubuntu и настройка ИИ](docs/START_HERE_RU.md) · [Change log](docs/CHANGELOG.md)
 
 Run `python -m app bot --digest-preview` for a local preview or `python -m app bot --daily` for a morning summary at 08:00 Europe/Paris. See [daily setup](docs/DAILY-RU.md).
 
@@ -14,18 +16,27 @@ Target roles: Software Engineering, Backend, Full Stack, Data Analysis, BI, AI A
 
 [Local Docker checks and VPS migration](docs/DEPLOY-RU.md). The default registry has 23 boards. Use `python -m app backup` before moving a database.
 
-## What's new in v0.0.2
+## Daily assistant
 
-- **Ashby** — supports documented public job-board API v1, stable posting IDs, published timestamps, secondary locations and visibility restrictions.
-- **13 configured employer boards** (previously five). Eight additions: Doctolib, Alan, Back Market, Qonto, Pennylane, 360Learning, Ekimetrics and Vestiaire Collective.
-- **Adzuna multi-query search** — optional, capped pages, overlapping-search deduplication, source attribution and safe error handling. Requires the user's own credentials and review of usage limits.
-- **Conservative duplicate review** — similar title/location/description candidates reported separately; no speculative auto-merging.
-- **Bilingual screening** — communication titles mentioning AI go to review, apprenticeships mislabeled as internships are excluded, broad role keywords require clarification; French synonyms supported.
-- **Mission-area prioritization** — curated labels plus explicit Theodo public-sector/healthcare titles. The label is a preference, not proof of a position's impact.
-- **Education wording hints** — surface end-of-studies or degree wording, never infer formal equivalence or reject on education yet.
-- **Compatibility** — unchanged SQLite schema version and stable IDs; original local search configuration preserved. Existing data remains usable.
+After installing the package into `.venv`, run these from the project root.
 
-See [release notes](docs/CHANGELOG.md) and [upgrade instructions (Russian)](docs/UPDATE-v0.0.2-RU.md).
+| Command | Result |
+| --- | --- |
+| `bash run.sh check` | Synthetic demo and morning preview, offline |
+| `bash run.sh collect` | Live employer boards, local results only |
+| `bash run.sh start` | Single-owner Telegram bot, scheduled collection and local matching |
+| `bash run.sh ai` | Same bot with optional, explicitly scoped OpenAI analysis |
+| `bash run.sh export` | Private CSV application events in `exports/` |
+
+On first launch, send the one-time pairing command printed in the terminal to your own bot. Never share that code or your tokens. The daily process can start with an empty database. It collects after pairing at 08:00 Paris time, with same-day catch-up. Keep one process running. Use /status to check sources, delivery and analysis. Open a digest card, save a job, apply on the employer's website and mark the application manually. In /applications, record interviews, offers, rejections and withdrawals. /stats counts the current stages. The bot never submits applications.
+
+### Optional analysis
+
+Review the applicable terms for each employer feed before enabling external processing. Set `OPENAI_API_KEY` and `STAGEHUNTER_AI_BOARDS` (comma-separated exact provider/scope values from `python -m app boards`), or use the hidden key prompt in `bash run.sh ai`. An empty list disables requests. Only active direct employer postings with text are eligible. Adzuna is excluded. No API credentials are required for ordinary local ranking.
+
+The morning task analyzes up to five eligible digest items. Use the card button or `python -m app analyze --id JOB_ID` for one on-demand request. [GPT-5.4 mini](https://developers.openai.com/api/docs/models/gpt-5.4-mini) receives up to 6000 characters of title and description through the Responses API with tools disabled and `store=false`. Contact scrubbing is best effort. See [API data controls](https://developers.openai.com/api/docs/guides/your-data). The model receives no private profile, CV, Telegram IDs or application events. A local validator checks quoted evidence against the excerpt. The classification of requirements can still be wrong. Use the original posting to verify. The deterministic score is independent of AI availability.
+
+Results are cached per source identity, excerpt, model and prompt version. A profile change recomputes comparisons locally. Attempts including timeouts count against the same SQLite counters across restarts. Defaults are 5/day and 60/month UTC (`STAGEHUNTER_AI_DAILY`, `STAGEHUNTER_AI_MONTHLY`, hard ceilings 5/100, 1200 output tokens per attempt). A failed attempt blocks another request for that fingerprint until the next UTC day. These are request limits per database, not a financial guarantee. Billed API use is optional.
 
 ## Quick start
 
@@ -80,7 +91,7 @@ python -m app runs
 
 ### Employer registry
 
-`config/search.example.toml` contains the original five employer boards and search criteria. `config/employers.toml` contains eight supplemental, reviewed board identifiers with optional mission labels.
+`config/search.example.toml` contains the original five employer boards and search criteria. `config/employers.toml` contains eighteen supplemental board identifiers with optional mission labels.
 
 Existing `config/search.local.toml` still takes precedence, and by default the supplemental registry is merged into it. Add a matching board entry with `enabled = false` to disable a specific supplemental board; set top-level `include_registry = false` to disable all supplemental boards. Local matching board definitions override the registry including labels. The CLI must run from the project root.
 
@@ -111,7 +122,7 @@ export ADZUNA_APP_ID ADZUNA_APP_KEY
 python -m app collect --source adzuna
 ```
 
-The commands above use Bash; if your shell is Zsh, run `bash` first, then activate the virtual environment within Bash. Alternatively set the variables in a private local shell configuration. Do not send API keys in chat, commit them or enable verbose HTTP logging. The application does not automatically load `.env`.
+The commands above use Bash; if your shell is Zsh, run `bash` first, then activate the virtual environment within Bash. Alternatively set the variables in a private local shell configuration. Do not send API keys in chat, commit them or enable verbose HTTP logging. The Python application does not automatically load `.env`. Docker Compose may read it separately.
 
 Adzuna provides description snippets; overlap between search queries is expected. Repeated IDs across configured search scopes retain provenance while grouping the job. Listings are marked freshness `unknown`, not confirmed open. Source records and links are retained locally and displayed with provider attribution. No public job-feed redistribution or external LLM processing of job content is performed.
 
@@ -130,8 +141,10 @@ flowchart TD
     D --> P[Potential duplicate review]
     S --> CLI[Local CLI]
     P --> CLI
-    S -.-> AI[Future AI matching]
-    AI -.-> T[Future Telegram and tracking]
+    S --> F[Local profile scoring]
+    F --> T[Telegram and application history]
+    F -.-> A1[Opt-in requirement extraction]
+    A1 -.-> T
 ```
 
 One modular Python application, one local relational database, no separate server required. Collectors know providers; processing code knows domain rules; the repository owns SQL; the service coordinates the pipeline. No network request is performed inside a write transaction.
@@ -152,7 +165,7 @@ Direct employer listings are active when observed; two successful complete obser
 
 ### Screening and limitations
 
-Rules are bilingual and use title, structured contract type, location words/postcodes and limited description evidence. Roles must match configured preferences and recognizable technical/business role phrases. Broad titles, ambiguous contract/location requirements and technical responsibilities that appear only in descriptions go to review. Explicit non-internship titles override an unreliable generic provider hint. There is no route/commute calculation, scoring model or validated degree-equivalence logic yet. Mission tags indicate configured areas of interest rather than audited impact. No obvious job-search heuristic can replace the candidate's judgment.
+Rules are bilingual and use title, structured contract type, location words/postcodes and limited description evidence. Roles must match configured preferences and recognizable technical/business role phrases. Broad titles, ambiguous contract/location requirements and technical responsibilities that appear only in descriptions go to review. Explicit non-internship titles override an unreliable generic provider hint. Commute times and formal degree equivalences remain manual checks. Mission tags indicate configured areas of interest rather than audited impact. No obvious job-search heuristic can replace the candidate's judgment.
 
 ## Repository layout
 
@@ -190,9 +203,11 @@ The [full architecture and product roadmap](docs/architecture-roadmap.md) is pre
 - [x] M1: normalization, SQLite, unique identities, basic freshness, title/location screening
 - [x] M1 expansion: Ashby adapter, eight additional employer boards, optional Adzuna multi-query search, duplicate review, mission labels and initial education hints
 - [ ] M1 live validation: verify new employer feeds, Adzuna credentials, coverage and false positives
-- [ ] M2: structured LLM extraction with evidence, candidate profile, education eligibility, deterministic scoring, budget limits
-- [ ] M3: Telegram bot, notifications, application history and basic statistics
-- [ ] M4: scheduling, resilient operation, backup/restore and v0.1 MVP release
+- [x] M2 foundation: private profile, optional evidence extraction, deterministic scoring and request limits
+- [ ] M2 validation: evaluate on a labeled sample and review educational requirements
+- [x] M3 implementation: Telegram bot, notifications, application history and basic statistics
+- [x] M4 foundation: daily scheduling, failure reporting and SQLite backup/restore
+- [ ] M4 validation: live acceptance and v0.1 release
 - [ ] Post-MVP: authorized alerts and nonprofit sources, analytics, truthful CV tailoring and optional n8n
 
 ## Testing and verification
@@ -207,7 +222,7 @@ HTTP mocks and temporary local databases cover response shapes, hidden postings,
 
 ## Data and privacy
 
-No real candidate profile or CV is included. The fictional profile is reserved for future matching tests. Use the private config and local database only. Do not publish job listings, API responses, credentials or application history. Source code license selection remains open.
+No real candidate profile or CV is included. Edit a private copy of config/matching.example.json at config/candidate.local.json before relying on matches. Use the private config and local database only. Do not publish job listings, API responses, credentials or application history. Source code license selection remains open.
 
 ## v0.0.3 — Local explainable matching
 
@@ -222,6 +237,6 @@ profile. No external AI processing or database migration is performed.
 See [Russian upgrade instructions](docs/UPDATE-v0.0.3-RU.md) for limitations,
 scoring details, and safe patch installation.
 
-## Telegram 0.0.5
+## Telegram
 
-[Setup and privacy](docs/TELEGRAM-RU.md) · `python -m app bot --preview` · `python -m app bot`
+[Setup and privacy](docs/START_HERE_RU.md) · `python -m app bot --preview` · `python -m app bot`

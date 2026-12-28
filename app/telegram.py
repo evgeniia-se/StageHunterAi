@@ -69,8 +69,8 @@ def screen(feed, command):
     parts = command.split(":")
     view = parts[0]
     if re.fullmatch(r"(explain|analyze):[1-9][0-9]{0,17}", command):
-        feed.snapshot()
         job_id = int(parts[1])
+        feed.snapshot(include=job_id)
         job = feed.sources.get(job_id)
         if not job:
             return "Вакансия не найдена.", [HOME]
@@ -101,7 +101,11 @@ def screen(feed, command):
             and parts[3] in applications.LABELS):
         return application_screen(feed, int(parts[1]), parts[3], int(parts[2]))
     if view == "start":
-        return "StageHunter · Париж и Île-de-France\nВыбери направление или открой подборку.", MENU
+        greeting = "StageHunter · Париж и Île-de-France\n"
+        if getattr(feed, "daily_enabled", False) and not feed.db.execute("SELECT 1 FROM jobs LIMIT 1").fetchone():
+            return (greeting + "База пока пустая. Первый сбор в 08:00 по Парижу. "
+                    "Если 08:00 уже прошло, он запустится автоматически. Проверь /status.", MENU)
+        return greeting + "Выбери направление или открой подборку.", MENU
     if view in ("on", "off") and len(parts) == 2 and parts[1] in TOPICS:
         active = feed.enabled()
         (active.add if view == "on" else active.discard)(parts[1])
@@ -136,10 +140,10 @@ def screen(feed, command):
             single = int(parts[1])
         else:
             index = int(parts[1])
-    feed.snapshot()
+    feed.snapshot(include=single)
     if view == "stats":
         applied = feed.select("applied")
-        lines = [f"В базе {len(feed.rows)} · в подборке {len(feed.select('jobs'))}",
+        lines = [f"В базе {len(feed.first)} · в подборке {len(feed.select('jobs'))}",
                  f"Впервые найдены за 72 ч {len(feed.select('new'))}",
                  f"Сохранено {len(feed.select('saved'))} · откликов {len(applied)}"]
         for code, label in applications.STAGES.items():
@@ -162,9 +166,12 @@ def card(feed, r, view, index, total, note):
     flags = feed.marks.get(r.id, {})
     heading = "Впервые в базе за 72 ч" if view == "new" else VIEWS.get(view, "Вакансия")
     date = "Создано" if r.date_kind == "created" else "Опубликовано"
+    categories = {"shortlist": "подходит", "review": "проверить", "reserve": "резерв",
+                  "excluded": "вне подборки"}
+    states = {"active": "в источнике", "closed": "закрыта", "unknown": "статус неизвестен"}
     text = [note + f"{heading} · {index+1}/{total} · #{r.id}", clean(r.title),
             clean(r.company) + " · " + clean(r.location),
-            f"{r.score}/100 · {r.view} · {r.source_status} · {r.provider}",
+            f"{r.score}/100 · {categories[r.view]} · {states[r.source_status]} · {r.provider}",
             f"{date} {str(r.published_at or 'неизвестно')[:10]} · в базе с {feed.first[r.id][:10]}",
             "Оплата " + (clean(r.pay["evidence"]) if r.pay["status"] != "unknown" else "не определена"),
             "Совпадает · " + clean(", ".join(r.matched_skills) or "нет данных"),
@@ -252,7 +259,8 @@ def handle(feed, update, code, api, demo=False):
     payload = dict(chat_id=user, text=("DEMO\n" if demo else "") + text,
                    reply_markup={"inline_keyboard": keys}, link_preview_options={"is_disabled": True})
     # Preserve the digest so the other cards stay reachable.
-    if cb and not command.startswith("card:"):
+    digest = str(msg.get("text", "")).startswith("StageHunter · Впервые замечены")
+    if cb and not digest and not command.startswith("card:"):
         try:
             api("editMessageText", message_id=msg["message_id"], **payload)
             return
@@ -282,6 +290,14 @@ def run(path, settings, preview, demo, daily=False, digest_preview=False):
                 print(text, [[b["text"] for b in line] for line in keys], sep="\n")
             return 0
         feed.live_ai = not demo
+        if not demo and not os.path.isfile("config/candidate.local.json"):
+            print("Используется пример профиля. Свои навыки можно указать в config/candidate.local.json.", flush=True)
+        if feed.live_ai and analysis.Policy.from_env().enabled():
+            policy = analysis.Policy.from_env()
+            available = {f"{board.provider}/{board.scope}" for board in settings.boards if board.enabled}
+            if not (available & policy.boards):
+                raise ValueError("Нет разрешённых источников ИИ среди включённых. Проверь python -m app boards.")
+            print(f"ИИ · до {policy.daily} запросов в сутки и {policy.monthly} в месяц (UTC).", flush=True)
         token = os.environ.get("STAGEHUNTER_BOT_TOKEN") or getpass.getpass("Telegram token (скрытый ввод): ")
         if not re.fullmatch(r"[0-9]+:[A-Za-z0-9_-]+", token):
             raise ValueError("Проверь формат токена")

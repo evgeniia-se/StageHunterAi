@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.8
+
+- First-run daily startup, direct digest cards, source diagnostics and private application history with CSV export.
+- Existing marks and application dates migrate when the feed opens. Back up before upgrading.
+- Optional per-board requirement extraction, verified excerpts, local comparison, caching and shared request caps.
+- Ubuntu launcher and updated [Russian guide](START_HERE_RU.md).
+
 ## v0.0.2 — 2026-12-18
 
 ### Added

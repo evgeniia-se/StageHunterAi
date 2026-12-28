@@ -153,3 +153,32 @@ class AnalysisTests(TestCase):
             request.assert_called_once()
         self.assertEqual(self.db.execute("SELECT state FROM ai_attempts").fetchone()[0], "failed")
         self.assertIn("Stage", screen(self.feed, "card:1")[0])
+
+    def test_from_collection_to_profile_and_saved_application(self):
+        from app.demo import demo_sources, mock_response
+        from app.telegram import application_screen
+
+        self.enable()
+        self.feed.put("owner", 11)
+        transport = httpx.MockTransport(mock_response)
+        with httpx.Client(transport=transport) as boards, \
+                httpx.Client(transport=httpx.MockTransport(lambda _: response())) as provider:
+            extract = analysis.request
+            refresh = daily.refresh
+            with patch("app.daily.sources", return_value=demo_sources(boards)), \
+                    patch("app.daily.refresh", side_effect=lambda p, s: refresh(p, s, transport=transport)), \
+                    patch("app.services.analysis.request", side_effect=lambda _, text: extract(provider, text)) as req:
+                result = daily.prepare(self.path, self.settings, self.feed.profile)
+                req.assert_called_once()
+        daily.init(self.feed)
+        daily.deliver(self.feed, "2026-04-04", result, self.api)
+        payload = self.api.call_args.kwargs
+        self.assertIn("ИИ ·", payload["text"])
+        self.assertIn("card:1", str(payload["reply_markup"]))
+        self.assertIn("Python et SQL", screen(self.feed, "explain:1")[0])
+        screen(self.feed, "save:1:card:0")
+        screen(self.feed, "apply:1:card:0:0")
+        rev = self.feed.marks[1]["revision"]
+        application_screen(self.feed, 1, "interview", rev)
+        self.assertIn("Собеседование", screen(self.feed, "applications")[0])
+        self.assertFalse(daily.candidates(self.feed, {1}))

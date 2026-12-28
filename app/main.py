@@ -10,6 +10,7 @@ import sys
 import httpx
 from pydantic import ValidationError
 
+from app import __version__
 from app.collectors.base import JsonClient
 from app.collectors.factory import sources
 from app.config import load_settings
@@ -258,7 +259,7 @@ def main(argv: list[str] | None = None) -> int:
             transport = httpx.MockTransport(mock_response) if is_demo else None
             with collection_lock(path), connection(path) as conn, httpx.Client(
                 transport=transport, timeout=httpx.Timeout(15, connect=5),
-                headers={"Accept": "application/json", "User-Agent": "StageHunterAI/0.0.7 (personal job search)"},
+                headers={"Accept": "application/json", "User-Agent": f"StageHunterAI/{__version__} (personal job search)"},
                 follow_redirects=False,
             ) as client:
                 adapters = demo_sources(client) if is_demo else sources(settings, JsonClient(client), args.source, args.board)

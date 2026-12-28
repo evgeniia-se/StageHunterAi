@@ -1,6 +1,7 @@
 """Explainable bilingual screening; deliberately leaves ambiguous cases for review."""
 import re
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Literal
 
 from app.config import Search
@@ -45,9 +46,14 @@ NONTECH_FUNCTIONS = [
 ]
 
 
+@lru_cache(maxsize=512)
+def _term(value: str) -> str:
+    return normalized_words(value)
+
+
 def contains(text: str, terms: list[str]) -> bool:
     padded = f" {normalized_words(text)} "
-    return any(f" {phrase} " in padded for term in terms if (phrase := normalized_words(term)))
+    return any(f" {phrase} " in padded for term in terms if (phrase := _term(term)))
 
 
 def local_location(location: str, search: Search) -> bool:
@@ -71,13 +77,14 @@ def screen(title: str, contract_hint: str, location: str, search: Search, descri
     internship = title_intern or hint_intern
     # Preserve user-customized v0.0.1 keyword lists while supporting common bilingual variants.
     terms = list(search.roles)
+    configured_terms = {_term(term) for term in search.roles}
     for base, aliases in {
         "data": ["données", "analyse de données"],
         "software": ["logiciel", "génie logiciel"],
         "ai": ["intelligence artificielle", "ia"],
         "ia": ["intelligence artificielle", "ai"],
     }.items():
-        if base in {normalized_words(term) for term in search.roles}:
+        if base in configured_terms:
             terms.extend(aliases)
     configured_role = contains(title, terms)
     strong = contains(title, STRONG_ROLES)

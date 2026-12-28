@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
+from app import __version__
 from app.collectors.base import JsonClient
 from app.collectors.factory import sources
 from app.repositories.database import collection_lock, connection
@@ -23,7 +24,7 @@ def refresh(path, settings, *, transport=None):
     good = total = direct_ok = 0
     with collection_lock(path), connection(path) as db, httpx.Client(
         transport=transport, timeout=httpx.Timeout(15, connect=5),
-        headers={"Accept": "application/json", "User-Agent": "StageHunterAI/0.0.7"},
+        headers={"Accept": "application/json", "User-Agent": f"StageHunterAI/{__version__}"},
     ) as client:
         for run in collect_sources(Jobs(db), sources(settings, JsonClient(client))):
             total += 1
