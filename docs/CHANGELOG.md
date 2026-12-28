@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.9
+
+- Local Qwen3 requirement classification through Ollama with no API key or cloud fallback.
+- Telegram /analysis, grouped evidence, and separate local cache with a low-memory guard.
+- Ubuntu launcher for a single listing or daily bot with local analysis.
+
 ## 0.0.8
 
 - First-run daily startup, direct digest cards, source diagnostics and private application history with CSV export.

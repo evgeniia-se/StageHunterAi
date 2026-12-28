@@ -19,11 +19,21 @@ case "${1:-help}" in
     collect)
         "$python" -m app collect
         ;;
+    local)
+        unset OPENAI_API_KEY STAGEHUNTER_AI_BOARDS
+        export STAGEHUNTER_AI_PROVIDER=ollama
+        if [[ -n "${2:-}" ]]; then
+            exec "$python" -m app analyze --id "$2"
+        fi
+        exec "$python" -m app bot --daily
+        ;;
     start)
+        export STAGEHUNTER_AI_PROVIDER=off
         unset OPENAI_API_KEY STAGEHUNTER_AI_BOARDS
         exec "$python" -m app bot --daily
         ;;
     ai)
+        export STAGEHUNTER_AI_PROVIDER=openai
         if [[ -z "${STAGEHUNTER_AI_BOARDS:-}" ]]; then
             "$python" -m app boards
             echo "OpenAI API оплачивается отдельно. Для разбора отправляется фрагмент объявления."
@@ -47,6 +57,8 @@ case "${1:-help}" in
                       'bash run.sh collect  — собрать вакансии без отправки' \
                       'bash run.sh preview  — показать утреннюю подборку без отправки' \
                       'bash run.sh start    — запустить Telegram с локальным подбором' \
+                      'bash run.sh local    — Telegram с бесплатным локальным ИИ Ollama' \
+                      'bash run.sh local ID — локальный разбор одной вакансии' \
                       'bash run.sh ai       — запустить Telegram с ИИ для разрешённых источников' \
                       'bash run.sh export   — сохранить историю откликов в CSV'
         ;;

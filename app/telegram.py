@@ -29,7 +29,8 @@ def pairs(items):
 HOME = [button("🏠 Меню", "start")]
 MENU = pairs([button(label, key) for key, label in VIEWS.items()] +
              [button("Статистика", "stats"), button("Настройки", "settings"),
-              button("Состояние", "status"), button("Помощь", "help")])
+              button("Состояние", "status"), button("Помощь", "help"),
+              button("🔍 ИИ-разбор", "analysis")])
 
 
 def clean(text):
@@ -62,21 +63,73 @@ def application_screen(feed, job_id, stage=None, revision=None):
     return "\n".join(lines), keys
 
 
+def analysis_screen(feed):
+    """Review delivered cards without running any paid request on navigation."""
+    from app.daily import init
+    init(feed)
+    policy = analysis.Policy.from_env()
+    enabled = feed.live_ai and policy.enabled()
+    lines = ["🔍 ИИ-разбор"]
+    if enabled and policy.local:
+        lines.append("Qwen3 0.6B работает на твоём компьютере. Без ключа и оплаты API.")
+        lines.append("Открой карточку и нажми «Разобрать локально». Готовые разборы отмечены ✓.")
+    elif enabled:
+        used, monthly = analysis.usage(feed.db, analysis.today())
+        lines.append(f"Запросы · {used}/{policy.daily} за день, {monthly}/{policy.monthly} за месяц")
+        lines.append("Открой карточку, затем нажми «Разобрать с ИИ». Готовые разборы доступны без запроса.")
+    else:
+        lines.append("Новые запросы отключены. Для включения смени режим запуска в терминале.")
+    if not os.path.isfile("config/candidate.local.json"):
+        lines.append("Используется пример профиля. Укажи свои навыки в config/candidate.local.json.")
+    latest = feed.db.execute("""
+        SELECT MAX(d.day) FROM digest_days d JOIN digest_jobs j ON j.day=d.day
+        WHERE d.state='sent'
+    """).fetchone()[0]
+    keys = []
+    if latest:
+        lines.append(f"\nПоследняя непустая подборка · {latest}")
+        ids = [r[0] for r in feed.db.execute(
+            "SELECT job_id FROM digest_jobs WHERE day=? ORDER BY job_id LIMIT 5", (latest,))]
+        feed.snapshot()
+        for job_id in ids:
+            job = feed.sources.get(job_id)
+            if job is None or feed.marks.get(job_id, {}).get("hidden"):
+                continue
+            ready = analysis.cached(feed.db, job) is not None
+            if ready:
+                label = "✓ Разбор"
+            elif enabled and policy.allows(job):
+                label = "Разобрать"
+            else:
+                label = "Карточка"
+            action = "explain" if ready else "card"
+            company = clean(job["company"])[:32]
+            keys.append([button(f"{label} · {company} #{job_id}", f"{action}:{job_id}")])
+    if not keys:
+        lines.append("Открой раздел вакансий или избранное.")
+    keys.extend([[button("Подборка", "jobs"), button("Сохранённые", "saved")], HOME])
+    return "\n".join(lines), keys
+
+
 def screen(feed, command):
     command = {"applications": "applied", "today": "new"}.get(command, command)
     if not re.fullmatch(r"[a-z0-9:]{1,64}", command):
         return "Открой меню заново.", [HOME]
     parts = command.split(":")
     view = parts[0]
+    if command == "analysis":
+        return analysis_screen(feed)
     if re.fullmatch(r"(explain|analyze):[1-9][0-9]{0,17}", command):
         job_id = int(parts[1])
         feed.snapshot(include=job_id)
         job = feed.sources.get(job_id)
         if not job:
             return "Вакансия не найдена.", [HOME]
-        keys = [[button("К вакансии", f"card:{job_id}")], HOME]
+        keys = [[button("К вакансии", f"card:{job_id}"), button("ИИ-разбор", "analysis")], HOME]
         if view == "analyze" and feed.live_ai:
             outcome = analysis.analyze(feed.db, job)
+            if analysis.Policy.from_env().local and outcome in analysis.LOCAL_MESSAGES:
+                return analysis.LOCAL_MESSAGES[outcome], keys
             if outcome == "limited":
                 return "Лимит ИИ или повтор запроса за день. Доступна обычная карточка.", keys
             if outcome == "failed":
@@ -91,7 +144,7 @@ def screen(feed, command):
                 "⭐ добавляет в /saved. Отправь заявку сама на сайте работодателя. "
                 "«Откликнулась» только записывает дату.\n"
                 "В /applications меняй этапы и смотри историю. "
-                "/status показывает состояние сбора и рассылки.", [HOME])
+                "/analysis открывает ИИ-разбор. /status показывает состояние сбора и рассылки.", [HOME])
     if view == "status":
         from app.daily import status
         return status(feed), [HOME]
@@ -197,7 +250,8 @@ def card(feed, r, view, index, total, note):
     if result is not None:
         keyboard.append([button("Сравнение с профилем", f"explain:{r.id}")])
     elif feed.live_ai and analysis.Policy.from_env().allows(job):
-        keyboard.append([button("Разобрать с ИИ · 1 запрос", f"analyze:{r.id}")])
+        label = "Разобрать локально" if analysis.Policy.from_env().local else "Разобрать с ИИ · 1 запрос"
+        keyboard.append([button(label, f"analyze:{r.id}")])
 
     def action(label, key):
         rev = f":{flags.get('revision', 0)}" if key in ("apply", "undo") else ""
@@ -292,7 +346,9 @@ def run(path, settings, preview, demo, daily=False, digest_preview=False):
         feed.live_ai = not demo
         if not demo and not os.path.isfile("config/candidate.local.json"):
             print("Используется пример профиля. Свои навыки можно указать в config/candidate.local.json.", flush=True)
-        if feed.live_ai and analysis.Policy.from_env().enabled():
+        if feed.live_ai and analysis.Policy.from_env().local:
+            print("Локальный ИИ · Ollama · Qwen3 0.6B. Платные API отключены.", flush=True)
+        elif feed.live_ai and analysis.Policy.from_env().enabled():
             policy = analysis.Policy.from_env()
             available = {f"{board.provider}/{board.scope}" for board in settings.boards if board.enabled}
             if not (available & policy.boards):

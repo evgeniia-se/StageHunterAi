@@ -159,7 +159,7 @@ def build_parser() -> argparse.ArgumentParser:
     listing.add_argument("--limit", type=int, default=30)
     listing.add_argument("--impact", action="store_true", help="Only configured mission areas")
     listing.add_argument("--demo", action="store_true", help="Read isolated demo database")
-    analyze = sub.add_parser("analyze", help="Compare one listing with the profile (OpenAI if enabled)")
+    analyze = sub.add_parser("analyze", help="Compare one listing with the profile using the selected provider")
     analyze.add_argument("--id", type=int, required=True)
     export = sub.add_parser("export", help="Export private application history as CSV under exports/")
     export.add_argument("--demo", action="store_true")
@@ -233,6 +233,10 @@ def main(argv: list[str] | None = None) -> int:
                 outcome = analysis.analyze(db, job)
                 result = analysis.cached(db, job)
                 if result is None:
+                    if analysis.Policy.from_env().local:
+                        print(analysis.LOCAL_MESSAGES.get(outcome, "Нужна активная вакансия работодателя с описанием."),
+                              file=sys.stderr)
+                        return 2
                     print({"disabled": "Check OPENAI_API_KEY, STAGEHUNTER_AI_BOARDS and active job text.",
                            "limited": "Request already made today or budget cap reached.",
                            "failed": "API or evidence validation failed. Try rank --id instead."}[outcome],

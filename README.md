@@ -2,7 +2,7 @@
 
 **Find internships around Paris, compare requirements and track applications in Telegram.**
 
-**v0.0.8** · Python, SQLite, Greenhouse, Lever, Ashby and optional Adzuna.
+**v0.0.9** · Python, SQLite, Greenhouse, Lever, Ashby and optional Adzuna.
 
 StageHunter grew out of my own internship search at 42 Paris. The first strict filter returned zero matches from 891 saved records. Treating degree wording as a review signal and refining contract rules surfaced 17 candidates in the same dataset. Ranking is rule-based. Optional AI extraction uses short, verified quotes from individual job descriptions. Profile comparison stays local.
 
@@ -25,12 +25,22 @@ After installing the package into `.venv`, run these from the project root.
 | `bash run.sh check` | Synthetic demo and morning preview, offline |
 | `bash run.sh collect` | Live employer boards, local results only |
 | `bash run.sh start` | Single-owner Telegram bot, scheduled collection and local matching |
+| `bash run.sh local 56` | Analyze one saved job ID locally with Ollama, without starting Telegram |
+| `bash run.sh local` | Daily Telegram bot with local Qwen3 analysis and no paid API requests |
 | `bash run.sh ai` | Same bot with optional, explicitly scoped OpenAI analysis |
 | `bash run.sh export` | Private CSV application events in `exports/` |
 
 On first launch, send the one-time pairing command printed in the terminal to your own bot. Never share that code or your tokens. The daily process can start with an empty database. It collects after pairing at 08:00 Paris time, with same-day catch-up. Keep one process running. Use /status to check sources, delivery and analysis. Open a digest card, save a job, apply on the employer's website and mark the application manually. In /applications, record interviews, offers, rejections and withdrawals. /stats counts the current stages. The bot never submits applications.
 
-### Optional analysis
+### On-device analysis with Ollama
+
+Install Ollama on the same host, then run `ollama pull qwen3:0.6b`. Use `bash run.sh local` instead of `start` to enable local analysis. Send /analysis in your private chat to reopen cards from the latest nonempty digest. No OpenAI key is needed. The Telegram bot and employer feeds still need internet. This mode targets the native Ubuntu setup, outside Docker.
+
+The app selects up to eight literal terms and excerpts, preferring sections about the candidate. A [structured local request](https://docs.ollama.com/capabilities/structured-outputs) to the fixed loopback endpoint classifies each as required, preferred, unclear or unrelated. The model cannot write the quoted text. Profile comparison stays in Python. A small model and a fixed term vocabulary can miss or misclassify criteria. Check the listing before making a decision.
+
+This mode uses two inference threads, a 2048-token context and immediate model unload. Linux hosts reporting under 1300 MiB of available RAM skip inference. Local results are separate from API budgets and cache entries. If local inference fails, ordinary ranking and delivery continue without switching providers.
+
+### Optional OpenAI analysis
 
 Review the applicable terms for each employer feed before enabling external processing. Set `OPENAI_API_KEY` and `STAGEHUNTER_AI_BOARDS` (comma-separated exact provider/scope values from `python -m app boards`), or use the hidden key prompt in `bash run.sh ai`. An empty list disables requests. Only active direct employer postings with text are eligible. Adzuna is excluded. No API credentials are required for ordinary local ranking.
 

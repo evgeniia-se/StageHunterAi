@@ -52,7 +52,7 @@ def prepare(path, settings, profile):
                 init(feed)
                 for row in candidates(feed, result[0]):
                     outcome = analysis.analyze(db, feed.sources[row.id])
-                    if outcome == "failed":
+                    if outcome in ("failed", "offline", "memory", "missing", "busy"):
                         LOG.warning("Optional analysis failed, sending local matches.")
                         break
         except Exception as exc:
@@ -80,7 +80,11 @@ def status(feed):
     scheduled = getattr(feed, "daily_enabled", False)
     lines = ["Сбор в 08:00 по Парижу " + ("включён" if scheduled else "выключен")]
     policy = analysis.Policy.from_env()
-    if feed.live_ai and policy.enabled():
+    if feed.live_ai and policy.local:
+        lines.append("ИИ · локально через Ollama · Qwen3 0.6B")
+        count = feed.db.execute("SELECT COUNT(*) FROM local_analyses").fetchone()[0]
+        lines.append(f"Сохранено локальных разборов · {count}")
+    elif feed.live_ai and policy.enabled():
         today, month = analysis.usage(feed.db, analysis.today())
         lines.append(f"ИИ · запросов за день {today}/{policy.daily}, за месяц {month}/{policy.monthly} (UTC)")
         last = feed.db.execute("SELECT state FROM ai_attempts ORDER BY id DESC LIMIT 1").fetchone()
