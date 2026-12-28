@@ -91,7 +91,12 @@ class LocalTests(TestCase):
             analyze.assert_not_called()
         self.assertEqual(analysis.analyze(self.db, self.job, transport=httpx.MockTransport(response)), "ok")
         self.assertIn("explain:1", str(screen(self.feed, "analysis")[1]))
-        self.assertIn("Обязательные требования", screen(self.feed, "explain:1")[0])
+        # The demo mentions Python and SQL without requiring or preferring either.
+        text, _ = screen(self.feed, "explain:1")
+        self.assertIn("Важность не указана", text)
+        self.assertIn("Python et SQL", text)
+        self.assertNotIn("Обязательные требования", text)
+        self.assertNotIn("Будет плюсом", text)
         self.assertIn("локально", screen(self.feed, "status")[0])
 
     def test_no_cloud_fallback_when_ollama_down(self):

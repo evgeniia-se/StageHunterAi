@@ -60,22 +60,48 @@ EQUIVALENT = re.compile(
 )
 
 
+CLAUSE_BREAK = re.compile(r"[;!?]|\.\s|,\s|\b(?:but|mais|whereas|tandis que)\b", re.I)
+MANDATORY = re.compile(
+    r"\b(?:must|required|mandatory|essential|prerequisites?|requirements?|"
+    r"obligatoires?|indispensables?|requis(?:es?)?|exige(?:e|es|s)?|imperati(?:f|ve)s?|"
+    r"prerequis|vous devez|tu dois)\b", re.I,
+)
+NEGATED = re.compile(r"\b(?:not|no|never|without|optional|non|pas|sans|aucune?|optionnel\w*)\b", re.I)
+BONUS = re.compile(
+    r"\b(?:un plus|atout|souhaite\w*|apprecie\w*|idealement|bonus|asset|"
+    r"preferred|preferably|nice to have|advantage|desirable)\b", re.I,
+)
+
+
 def priority_for(item):
-    """Examples and interchangeable tools are not individually mandatory."""
-    if item.kind == "language" and item.priority == "preferred":
-        # A stated level alone does not establish that the language is optional.
-        if not re.search(r"\b(?:plus|atout|souhaite\w*|apprecie\w*|idealement|bonus|asset|"
-                         r"prefer\w*|optional|optionnel\w*|nice to have|advantage|desirable)\b",
-                         folded(item.quote), re.I):
-            return "unclear"
-    if item.kind != "skill":
-        return item.priority
+    """Treat the model's priority as a suggestion, including for cached quotes."""
     before, _, after = item.quote.partition(item.term)
-    prefix = folded(before).rsplit(";", 1)[-1]
-    suffix = re.split(r"[;)]|\.\s|\b(?:bac|master|bachelor|degree)\b", folded(after), maxsplit=1, flags=re.I)[0]
-    if EXAMPLE.search(prefix) or EQUIVALENT.search(suffix):
-        return "example"
-    return item.priority
+    if item.kind == "skill":
+        prefix = folded(before).rsplit(";", 1)[-1]
+        suffix = re.split(r"[;)]|\.\s|\b(?:bac|master|bachelor|degree)\b", folded(after),
+                          maxsplit=1, flags=re.I)[0]
+        if EXAMPLE.search(prefix) or EQUIVALENT.search(suffix):
+            return "example"
+
+    # A requirement in a neighboring clause may refer to a different skill.
+    left = CLAUSE_BREAK.split(folded(before))[-1]
+    right = CLAUSE_BREAK.split(folded(after), maxsplit=1)[0]
+    clause = left + folded(item.term) + right
+    if item.priority == "preferred" and (NEGATED.search(clause) or not BONUS.search(clause)):
+        return "unclear"
+    if item.priority != "required":
+        return item.priority
+    if NEGATED.search(clause):
+        return "unclear"
+    if BONUS.search(clause):
+        return "preferred"
+    if MANDATORY.search(clause):
+        return "required"
+    if item.kind == "skill" and re.search(r"\b(?:maitrise (?:de|du|des)|proficiency in)\s+$", left, re.I):
+        return "required"
+    if item.kind == "education" and re.search(r"\bprofil recherche\b.*\betudiant", clause, re.I):
+        return "required"
+    return "unclear"
 
 
 def compare(item, profile):
@@ -111,7 +137,7 @@ def compare(item, profile):
             return finding("Возможен разрыв в уровне языка · в профиле " + (levels or "нет данных"))
         return finding("Сверь язык с профилем · " + (levels or "нет данных"))
     if item.kind == "experience":
-        return finding("Проверь требуемый опыт")
+        return finding("Уточни, нужен ли опыт работы")
     if item.kind == "availability":
         return finding("Сверь даты и длительность")
     return finding("Уточни условие · " + item.term)
