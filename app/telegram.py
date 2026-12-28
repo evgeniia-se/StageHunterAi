@@ -11,6 +11,8 @@ from urllib.parse import urlsplit
 import httpx
 
 from app import applications
+from app.matching.requirements import details, summary
+from app.services import analysis
 from app.feed import Feed, ACTIONS, TOPICS, VIEWS
 from app.matching.profile import load_profile
 from app.repositories.database import connection, collection_lock
@@ -66,6 +68,24 @@ def screen(feed, command):
         return "Открой меню заново.", [HOME]
     parts = command.split(":")
     view = parts[0]
+    if re.fullmatch(r"(explain|analyze):[1-9][0-9]{0,17}", command):
+        feed.snapshot()
+        job_id = int(parts[1])
+        job = feed.sources.get(job_id)
+        if not job:
+            return "Вакансия не найдена.", [HOME]
+        keys = [[button("К вакансии", f"card:{job_id}")], HOME]
+        if view == "analyze" and feed.live_ai:
+            outcome = analysis.analyze(feed.db, job)
+            if outcome == "limited":
+                return "Лимит ИИ или повтор запроса за день. Доступна обычная карточка.", keys
+            if outcome == "failed":
+                return "ИИ не ответил или не подтвердил цитаты. Доступна обычная карточка.", keys
+        result = analysis.cached(feed.db, job)
+        if result is None:
+            return "Нет разбора для этой версии вакансии. Проверь /status и настройки источника.", keys
+        title = clean(job["title"])[:110]
+        return f"#{job_id} · {title}\n" + details(result, feed.profile), keys
     if view == "help":
         return ("Для поиска открой /jobs или /today (впервые в базе за 72 ч).\n"
                 "⭐ добавляет в /saved. Отправь заявку сама на сайте работодателя. "
@@ -155,6 +175,10 @@ def card(feed, r, view, index, total, note):
     text.extend(clean(l["evidence"]) for l in r.languages)
     if r.view != "shortlist" or any("90 days" in x for x in r.reasons):
         text.extend(clean(x) for x in r.reasons[:7])
+    job = feed.sources[r.id]
+    result = analysis.cached(feed.db, job)
+    if result is not None:
+        text.append(summary(result, feed.profile))
     if flags.get("applied"):
         text.append("Этап · " + applications.STAGES.get(flags["stage"], "Откликнулась"))
         if flags.get("applied_at"):
@@ -162,6 +186,11 @@ def card(feed, r, view, index, total, note):
     keyboard = []
     if urlsplit(r.url).scheme == "https" and len(r.url) <= 1500 and not any(c.isspace() for c in r.url):
         keyboard.append([{"text": "Открыть вакансию ↗", "url": r.url}])
+
+    if result is not None:
+        keyboard.append([button("Сравнение с профилем", f"explain:{r.id}")])
+    elif feed.live_ai and analysis.Policy.from_env().allows(job):
+        keyboard.append([button("Разобрать с ИИ · 1 запрос", f"analyze:{r.id}")])
 
     def action(label, key):
         rev = f":{flags.get('revision', 0)}" if key in ("apply", "undo") else ""
@@ -243,7 +272,7 @@ def run(path, settings, preview, demo, daily=False, digest_preview=False):
             from app.daily import init, candidates, message
             init(feed)
             print("Локальный предпросмотр без сбора и отправки")
-            print(message(candidates(feed))["text"])
+            print(message(candidates(feed), feed=feed)["text"])
             for day, state in db.execute("SELECT day,state FROM digest_days ORDER BY day DESC LIMIT 3"):
                 print(day, state)
             return 0
@@ -252,6 +281,7 @@ def run(path, settings, preview, demo, daily=False, digest_preview=False):
                 text, keys = screen(feed, cmd)
                 print(text, [[b["text"] for b in line] for line in keys], sep="\n")
             return 0
+        feed.live_ai = not demo
         token = os.environ.get("STAGEHUNTER_BOT_TOKEN") or getpass.getpass("Telegram token (скрытый ввод): ")
         if not re.fullmatch(r"[0-9]+:[A-Za-z0-9_-]+", token):
             raise ValueError("Проверь формат токена")

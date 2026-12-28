@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from itertools import zip_longest
 
 from app import applications
+from app.services import analysis
 from app.matching.ranking import rank_jobs, age_days
 from app.processing.impact import impact_label
 from app.processing.filters import contains, local_location
@@ -45,6 +46,8 @@ class Feed:
           applied INTEGER DEFAULT 0, hidden INTEGER DEFAULT 0, applied_at TEXT);
         """)
         applications.initialize(db)
+        analysis.initialize(db)
+        self.live_ai = False
 
     def get(self, key, default=""):
         row = self.db.execute("SELECT value FROM bot_preferences WHERE key=?", (key,)).fetchone()
@@ -72,7 +75,9 @@ class Feed:
         now = datetime.now(timezone.utc)
         version = self.db.execute("PRAGMA data_version").fetchone()[0]
         if version != getattr(self, "_version", None) or time.monotonic() >= self._expires:
-            self.rows = rank_jobs(Jobs(self.db).list_jobs(), self.settings.search, self.profile,
+            jobs = Jobs(self.db).list_jobs()
+            self.sources = {job["id"]: job for job in jobs}
+            self.rows = rank_jobs(jobs, self.settings.search, self.profile,
                                   now=now, impact_for=lambda j: impact_label(j, self.settings))
             self._version = version
             self._expires = time.monotonic() + 60

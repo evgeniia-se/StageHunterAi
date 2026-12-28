@@ -11,6 +11,8 @@ from app.collectors.factory import sources
 from app.repositories.database import collection_lock, connection
 from app.repositories.jobs import Jobs
 from app.services.pipeline import collect_sources
+from app.services import analysis
+from app.matching.requirements import summary
 
 PARIS = ZoneInfo("Europe/Paris")
 LOG = logging.getLogger(__name__)
@@ -38,6 +40,25 @@ def refresh(path, settings, *, transport=None):
     return seen, good, total
 
 
+def prepare(path, settings, profile):
+    """Run HTTP outside the polling thread, recheck current marks at delivery."""
+    result = refresh(path, settings)
+    if analysis.Policy.from_env().enabled():
+        try:
+            from app.feed import Feed
+            with connection(path) as db:
+                feed = Feed(db, settings, profile)
+                init(feed)
+                for row in candidates(feed, result[0]):
+                    outcome = analysis.analyze(db, feed.sources[row.id])
+                    if outcome == "failed":
+                        LOG.warning("Optional analysis failed, sending local matches.")
+                        break
+        except Exception as exc:
+            LOG.warning("Optional analysis skipped (%s).", type(exc).__name__)
+    return result
+
+
 def candidates(feed, seen=None):
     feed.snapshot()
     sent = {r[0] for r in feed.db.execute("SELECT job_id FROM digest_jobs")}
@@ -57,6 +78,15 @@ def status(feed):
     init(feed)
     scheduled = getattr(feed, "daily_enabled", False)
     lines = ["Сбор в 08:00 по Парижу " + ("включён" if scheduled else "выключен")]
+    policy = analysis.Policy.from_env()
+    if feed.live_ai and policy.enabled():
+        today, month = analysis.usage(feed.db, analysis.today())
+        lines.append(f"ИИ · запросов за день {today}/{policy.daily}, за месяц {month}/{policy.monthly} (UTC)")
+        last = feed.db.execute("SELECT state FROM ai_attempts ORDER BY id DESC LIMIT 1").fetchone()
+        if last and last[0] != "ok":
+            lines.append("Последний ИИ-разбор не завершён. Обычная подборка работает.")
+    else:
+        lines.append("ИИ выключен · работает локальный подбор")
     latest = feed.db.execute("""
         SELECT day,state FROM digest_days ORDER BY day DESC LIMIT 1
     """).fetchone()
@@ -82,7 +112,7 @@ def status(feed):
     return "\n".join(lines)
 
 
-def message(rows, good=None, total=None):
+def message(rows, good=None, total=None, *, feed=None):
     from app.telegram import clean, button
     text = ["StageHunter · Впервые замечены за 72 часа"]
     keys = []
@@ -96,6 +126,10 @@ def message(rows, good=None, total=None):
         label = "проверить" if row.view == "review" else "подборка"
         text.append(f"\n{i}. {clean(row.title)[:110]} · {clean(row.company)[:55]}\n"
                     f"{row.score}/100 · {label} · #{row.id}")
+        if feed is not None:
+            result = analysis.cached(feed.db, feed.sources[row.id])
+            if result is not None:
+                text.append(summary(result, feed.profile))
         actions = [button(f"{i}. Карточка", f"card:{row.id}")]
         if row.url.startswith("https://") and len(row.url) <= 1200 and not any(c.isspace() for c in row.url):
             actions.append({"text": f"{clean(row.company)[:40]} ↗", "url": row.url})
@@ -108,7 +142,7 @@ def deliver(feed, day, result, api):
     from app.telegram import ApiError
     seen, good, total = result
     rows = candidates(feed, seen)
-    payload = message(rows, good, total)
+    payload = message(rows, good, total, feed=feed)
     # Reserve before HTTP. A timeout may mean Telegram accepted the message.
     with feed.db:
         if not feed.db.execute("INSERT OR IGNORE INTO digest_days VALUES (?, 'pending')", (day,)).rowcount:
@@ -147,7 +181,7 @@ class Morning:
         if self.feed.db.execute("SELECT 1 FROM digest_days WHERE day=?", (day,)).fetchone():
             return
         if self.task is None:
-            self.task = self.pool.submit(refresh, self.path, self.feed.settings)
+            self.task = self.pool.submit(prepare, self.path, self.feed.settings, self.feed.profile)
             self.day = day
         elif self.task.done():
             task, self.task = self.task, None

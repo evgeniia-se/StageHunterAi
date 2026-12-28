@@ -158,6 +158,8 @@ def build_parser() -> argparse.ArgumentParser:
     listing.add_argument("--limit", type=int, default=30)
     listing.add_argument("--impact", action="store_true", help="Only configured mission areas")
     listing.add_argument("--demo", action="store_true", help="Read isolated demo database")
+    analyze = sub.add_parser("analyze", help="Compare one listing with the profile (OpenAI if enabled)")
+    analyze.add_argument("--id", type=int, required=True)
     export = sub.add_parser("export", help="Export private application history as CSV under exports/")
     export.add_argument("--demo", action="store_true")
     sub.add_parser("backup", help="Save a verified private SQLite snapshot under backups/")
@@ -215,6 +217,28 @@ def main(argv: list[str] | None = None) -> int:
             from app.backup import snapshot
             result = snapshot(path) if args.command == "backup" else snapshot(args.snapshot, args.to or path)
             print("Verified SQLite copy:", result)
+            return 0
+        if args.command == "analyze":
+            from app.services import analysis
+            from app.matching.requirements import details
+            if not path.is_file():
+                raise ValueError("Collect jobs first")
+            profile = load_profile()
+            with connection(path) as db:
+                job = next((j for j in Jobs(db).list_jobs() if j["id"] == args.id), None)
+                if job is None:
+                    raise ValueError("Job not found")
+                analysis.initialize(db)
+                outcome = analysis.analyze(db, job)
+                result = analysis.cached(db, job)
+                if result is None:
+                    print({"disabled": "Check OPENAI_API_KEY, STAGEHUNTER_AI_BOARDS and active job text.",
+                           "limited": "Request already made today or budget cap reached.",
+                           "failed": "API or evidence validation failed. Try rank --id instead."}[outcome],
+                          file=sys.stderr)
+                    return 2
+                print(f"#{job['id']} · {outcome} · {clean(job['title'])}")
+                print(details(result, profile))
             return 0
         if args.command == "export":
             from app.applications import export_history

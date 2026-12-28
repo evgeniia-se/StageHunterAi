@@ -1,0 +1,107 @@
+"""Extract only grounded requirements. Compare with the private profile locally."""
+from dataclasses import dataclass
+import re
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.matching.signals import language_findings, skill_mentions
+
+
+class Requirement(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, strict=True)
+    kind: Literal["skill", "education", "language", "agreement", "experience", "availability", "other"]
+    priority: Literal["required", "preferred", "unclear"]
+    term: str = Field(min_length=1, max_length=65)
+    quote: str = Field(min_length=1, max_length=180)
+
+
+class Extraction(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    requirements: list[Requirement] = Field(max_length=8)
+
+
+def excerpt(job):
+    """Bound the submitted text and strip common contact details and control codes."""
+    raw = job["title"][:200] + "\n" + job["description"][:8000]
+    raw = re.sub(r"[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]", " ", raw)
+    raw = re.sub(r"(?i)https?://\S+|www\.\S+|\S+@\S+", " [contact] ", raw)
+    raw = re.sub(r"(?<!\d)(?:\+?\d[\s().-]*){9,15}(?!\d)", " [contact] ", raw)
+    return " ".join(raw.split())[:6000]
+
+
+def validate(raw, source):
+    result = Extraction.model_validate_json(raw)
+    seen = set()
+    for item in result.requirements:
+        if (item.quote not in source or item.term not in item.quote
+                or "[contact]" in item.quote or item.term.casefold() in seen):
+            raise ValueError("Invalid or duplicate requirement evidence")
+        seen.add(item.term.casefold())
+    return result
+
+
+@dataclass(frozen=True)
+class Comparison:
+    quote: str
+    priority: str
+    note: str
+    matched: bool = False
+
+
+def compare(item, profile):
+    def finding(note, matched=False):
+        return Comparison(item.quote, item.priority, note, matched)
+
+    if item.kind == "skill":
+        names = profile.skills + profile.learning
+        skills = skill_mentions(item.term, names)
+        in_quote = skill_mentions(item.quote, names)
+        if len(skills) == 1 and skills[0] in in_quote:
+            skill = skills[0]
+            key = skill.casefold()
+            if key in {s.casefold() for s in profile.skills}:
+                return finding(f"В профиле · {skill}", True)
+            if key in {s.casefold() for s in profile.learning}:
+                return finding(f"Изучаешь · {skill}")
+        return finding("Проверь навык · " + item.term)
+    if item.kind == "education":
+        return finding("Уточни, принимают ли обучение в 42")
+    if item.kind == "agreement":
+        return finding({"confirmed": "В профиле подтверждена convention de stage",
+                        "unavailable": "По профилю нет convention de stage",
+                        "to_confirm": "Уточни возможность convention de stage"}[profile.internship_agreement],
+                       profile.internship_agreement == "confirmed")
+    if item.kind == "language":
+        found = language_findings(item.quote, profile.languages)
+        if any(f.kind == "language_gap" for f in found):
+            return finding("Возможен разрыв с уровнем языка в профиле")
+        levels = ", ".join(f"{k.upper()} {v}" for k, v in profile.languages.items())
+        return finding("Сверь язык с профилем · " + (levels or "нет данных"))
+    if item.kind == "experience":
+        return finding("Проверь требуемый опыт")
+    if item.kind == "availability":
+        return finding("Сверь даты и длительность")
+    return finding("Уточни условие · " + item.term)
+
+
+def comparisons(result, profile):
+    order = {"required": 0, "unclear": 1, "preferred": 2}
+    return sorted((compare(r, profile) for r in result.requirements),
+                  key=lambda r: (order[r.priority], r.matched))
+
+
+def summary(result, profile):
+    items = comparisons(result, profile)
+    if not items:
+        return "ИИ · явных требований не выделено"
+    checks = sum(i.priority == "required" and not i.matched for i in items)
+    return f"ИИ · есть в профиле {sum(i.matched for i in items)}/{len(items)} · уточнить обязательных {checks}"
+
+
+def details(result, profile):
+    labels = {"required": "Обязательно", "preferred": "Желательно", "unclear": "Уточнить"}
+    lines = [summary(result, profile), "Оценка по фрагменту объявления. Сверь с оригиналом."]
+    for item in comparisons(result, profile):
+        lines.append(f"\n{labels[item.priority]} · {item.note}\n«{item.quote}»")
+    return "\n".join(lines)

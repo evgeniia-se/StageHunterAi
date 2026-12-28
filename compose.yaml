@@ -15,6 +15,10 @@ services:
       STAGEHUNTER_BOT_TOKEN:
       ADZUNA_APP_ID:
       ADZUNA_APP_KEY:
+      OPENAI_API_KEY:
+      STAGEHUNTER_AI_BOARDS:
+      STAGEHUNTER_AI_DAILY:
+      STAGEHUNTER_AI_MONTHLY:
     command: ["bot", "--daily"]
     restart: unless-stopped
     stop_grace_period: 45s
