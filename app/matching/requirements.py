@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.matching.signals import language_findings, skill_mentions
+from app.matching.signals import folded, language_findings, skill_mentions
 
 
 class Requirement(BaseModel):
@@ -49,9 +49,38 @@ class Comparison:
     matched: bool = False
 
 
+EXAMPLE = re.compile(
+    r"\b(?:typiquement|par exemple|tels? que|telles? que|for example|such as|typically)\b|\be\.g\.",
+    re.I,
+)
+EQUIVALENT = re.compile(
+    r"\b(?:ou|or)\s+(?:(?:un|une|an?|another|tout|autre|outil|logiciel|technologie|"
+    r"tout autre|tout outil)\s+){0,4}(?:equivalents?|equivalentes?|similar|similaire|comparable)\b",
+    re.I,
+)
+
+
+def priority_for(item):
+    """Examples and interchangeable tools are not individually mandatory."""
+    if item.kind == "language" and item.priority == "preferred":
+        # A stated level alone does not establish that the language is optional.
+        if not re.search(r"\b(?:plus|atout|souhaite\w*|apprecie\w*|idealement|bonus|asset|"
+                         r"prefer\w*|optional|optionnel\w*|nice to have|advantage|desirable)\b",
+                         folded(item.quote), re.I):
+            return "unclear"
+    if item.kind != "skill":
+        return item.priority
+    before, _, after = item.quote.partition(item.term)
+    prefix = folded(before).rsplit(";", 1)[-1]
+    suffix = re.split(r"[;)]|\.\s|\b(?:bac|master|bachelor|degree)\b", folded(after), maxsplit=1, flags=re.I)[0]
+    if EXAMPLE.search(prefix) or EQUIVALENT.search(suffix):
+        return "example"
+    return item.priority
+
+
 def compare(item, profile):
     def finding(note, matched=False):
-        return Comparison(item.quote, item.priority, note, matched)
+        return Comparison(item.quote, priority_for(item), note, matched)
 
     if item.kind == "skill":
         names = profile.skills + profile.learning
@@ -73,10 +102,13 @@ def compare(item, profile):
                         "to_confirm": "Уточни возможность convention de stage"}[profile.internship_agreement],
                        profile.internship_agreement == "confirmed")
     if item.kind == "language":
-        found = language_findings(item.quote, profile.languages)
-        levels = ", ".join(f"{k.upper()} {v}" for k, v in profile.languages.items())
+        term = folded(item.term).casefold()
+        language = {"english": "en", "anglais": "en", "francais": "fr", "french": "fr"}.get(term)
+        relevant = {k: v for k, v in profile.languages.items() if not language or k == language}
+        found = language_findings(item.quote, relevant)
+        levels = ", ".join(f"{k.upper()} {v}" for k, v in relevant.items())
         if any(f.kind == "language_gap" for f in found):
-            return finding("Возможен разрыв в уровне языка · в профиле " + levels)
+            return finding("Возможен разрыв в уровне языка · в профиле " + (levels or "нет данных"))
         return finding("Сверь язык с профилем · " + (levels or "нет данных"))
     if item.kind == "experience":
         return finding("Проверь требуемый опыт")
@@ -86,7 +118,7 @@ def compare(item, profile):
 
 
 def comparisons(result, profile):
-    order = {"required": 0, "unclear": 1, "preferred": 2}
+    order = {"required": 0, "unclear": 1, "preferred": 2, "example": 3}
     return sorted((compare(r, profile) for r in result.requirements),
                   key=lambda r: (order[r.priority], r.matched))
 
@@ -102,7 +134,7 @@ def summary(result, profile):
 
 def details(result, profile):
     labels = {"required": "Обязательные требования", "preferred": "Будет плюсом",
-              "unclear": "Важность не указана"}
+              "unclear": "Важность не указана", "example": "Примеры или взаимозаменяемые инструменты"}
     lines = [summary(result, profile), "По фрагменту вакансии. Сверь с оригиналом."]
     previous = None
     for item in comparisons(result, profile):

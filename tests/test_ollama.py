@@ -104,3 +104,34 @@ class LocalTests(TestCase):
     def test_unrecognized_provider_fails_closed(self):
         with patch.dict(os.environ, STAGEHUNTER_AI_PROVIDER="olama"):
             self.assertFalse(analysis.Policy.from_env().enabled())
+
+    def test_examples_are_not_individually_mandatory_even_for_cached_labels(self):
+        from app.matching.requirements import Extraction, Requirement, comparisons, details
+        rows = [
+            ("SQL", "Maîtrise de SQL indispensable."),
+            ("Tableau", "Visualisations (Tableau, PowerBI, ou outil équivalent)."),
+            ("PowerBI", "Visualisations (Tableau, PowerBI, ou outil équivalent)."),
+            ("Python", "Use a programming language such as Python."),
+            ("Docker", "Docker or an equivalent container engine."),
+            ("Git", "Git obligatoire ; Python ou équivalent."),
+        ]
+        result = Extraction(requirements=[
+            Requirement(kind="skill", priority="required", quote=quote, term=term)
+            for term, quote in rows
+        ])
+        notes = comparisons(result, self.feed.profile)
+        self.assertEqual(len([x for x in notes if x.priority == "example"]), 4)
+        self.assertEqual(len([x for x in notes if x.priority == "required"]), 2)
+        self.assertIn("взаимозаменяемые", details(result, self.feed.profile))
+        self.assertTrue(all(x.priority == "required" for x in result.requirements))
+
+    def test_explicit_bonus_and_unspecified_language_are_distinct(self):
+        from app.matching.requirements import Requirement, compare
+        for term, quote, level, priority in [
+            ("français", "Bon niveau de français", "FR B2", "unclear"),
+            ("English", "Professional English is a bonus", "EN B1", "preferred"),
+        ]:
+            item = Requirement(kind="language", priority="preferred", quote=quote, term=term)
+            finding = compare(item, self.feed.profile)
+            self.assertEqual(finding.priority, priority)
+            self.assertIn(level, finding.note)
