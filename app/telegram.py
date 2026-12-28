@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from app import applications
 from app.feed import Feed, ACTIONS, TOPICS, VIEWS
 from app.matching.profile import load_profile
 from app.repositories.database import connection, collection_lock
@@ -25,16 +26,60 @@ def pairs(items):
 
 HOME = [button("🏠 Меню", "start")]
 MENU = pairs([button(label, key) for key, label in VIEWS.items()] +
-             [button("Статистика", "stats"), button("Настройки", "settings")])
+             [button("Статистика", "stats"), button("Настройки", "settings"),
+              button("Состояние", "status"), button("Помощь", "help")])
 
 
 def clean(text):
     return re.sub(r"[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]", " ", text)[:220]
 
 
+def application_screen(feed, job_id, stage=None, revision=None):
+    notice = ""
+    if stage is not None:
+        if not applications.change(feed.db, job_id, stage, expected=revision):
+            notice = "Эта кнопка устарела. Ниже текущее состояние.\n"
+        elif stage == "undo":
+            return "Отметка снята. История сохранена.", [[button("К вакансии", f"card:{job_id}")], HOME]
+        else:
+            notice = "Этап сохранён.\n"
+    feed.snapshot()
+    row = feed.by_id.get(job_id)
+    mark = feed.marks.get(job_id, {})
+    if not row or not mark.get("applied"):
+        return "Нет активной отметки. Открой вакансию заново.", [HOME]
+    events = applications.history(feed.db, job_id)
+    lines = [notice + f"#{job_id} · {clean(row.company)}", clean(row.title),
+             "Последние события (UTC)"]
+    lines.extend(f"{e['changed_at'][:16]} · {applications.LABELS[e['stage']]}" for e in events)
+    prefix = f"stage:{job_id}:{mark['revision']}:"
+    keys = pairs([button(label, prefix + code) for code, label in applications.STAGES.items()
+                  if code != mark["stage"]])
+    keys += [[button("Снять отметку", prefix + "undo")],
+             [button("К вакансии", f"card:{job_id}"), button("Мои отклики", "applied")], HOME]
+    return "\n".join(lines), keys
+
+
 def screen(feed, command):
+    command = {"applications": "applied", "today": "new"}.get(command, command)
+    if not re.fullmatch(r"[a-z0-9:]{1,64}", command):
+        return "Открой меню заново.", [HOME]
     parts = command.split(":")
     view = parts[0]
+    if view == "help":
+        return ("Для поиска открой /jobs или /today (впервые в базе за 72 ч).\n"
+                "⭐ добавляет в /saved. Отправь заявку сама на сайте работодателя. "
+                "«Откликнулась» только записывает дату.\n"
+                "В /applications меняй этапы и смотри историю. "
+                "/status показывает состояние сбора и рассылки.", [HOME])
+    if view == "status":
+        from app.daily import status
+        return status(feed), [HOME]
+    if re.fullmatch(r"stage:[1-9][0-9]{0,17}", command):
+        return application_screen(feed, int(parts[1]))
+    if (re.fullmatch(r"stage:[1-9][0-9]{0,17}:[0-9]{1,18}:[a-z]+", command)
+            and parts[3] in applications.LABELS):
+        return application_screen(feed, int(parts[1]), parts[3], int(parts[2]))
     if view == "start":
         return "StageHunter · Париж и Île-de-France\nВыбери направление или открой подборку.", MENU
     if view in ("on", "off") and len(parts) == 2 and parts[1] in TOPICS:
@@ -50,32 +95,54 @@ def screen(feed, command):
                        for k, v in TOPICS.items()]) + [HOME])
     index = 0
     note = ""
-    if view in ACTIONS and len(parts) == 4 and parts[2] in VIEWS:
-        if not parts[1].isdigit() or len(parts[1]) > 18 or not parts[3].isdigit():
+    single = None
+    if view in ACTIONS:
+        if (len(parts) not in (4, 5) or parts[2] not in (*VIEWS, "card")
+                or not re.fullmatch(r"[1-9][0-9]{0,17}", parts[1])
+                or not parts[3].isdigit() or len(parts[3]) > 12
+                or (len(parts) == 5 and not re.fullmatch(r"[0-9]{1,18}", parts[4]))):
             return "Открой меню заново.", [HOME]
-        if not feed.mark(int(parts[1]), view):
-            return "Запись не найдена.", [HOME]
-        note = {"apply": "Отклик отмечен вручную. Заявка не отправлялась.",
+        job_id = int(parts[1])
+        revision = int(parts[4]) if len(parts) == 5 else None
+        if not feed.mark(job_id, view, expected=revision):
+            return "Кнопка устарела или запись не найдена.", [HOME]
+        note = {"apply": "Отклик отмечен. Заявка не отправлялась.",
                 "save": "Сохранено.", "hide": "Скрыто."}.get(view, "Обновлено.") + "\n"
         view, index = parts[2], int(parts[3])
-    elif len(parts) == 2 and parts[1].isdigit():
-        index = int(parts[1])
+        if view == "card":
+            single = job_id
+    elif len(parts) == 2 and parts[1].isdigit() and len(parts[1]) <= 18:
+        if view == "card":
+            single = int(parts[1])
+        else:
+            index = int(parts[1])
     feed.snapshot()
     if view == "stats":
-        return (f"В базе {len(feed.rows)} · в подборке {len(feed.select('jobs'))}\n"
-                f"Впервые найдены за 72 ч {len(feed.select('new'))}\n"
-                f"Сохранено {len(feed.select('saved'))} · откликов {len(feed.select('applied'))}", [HOME])
+        applied = feed.select("applied")
+        lines = [f"В базе {len(feed.rows)} · в подборке {len(feed.select('jobs'))}",
+                 f"Впервые найдены за 72 ч {len(feed.select('new'))}",
+                 f"Сохранено {len(feed.select('saved'))} · откликов {len(applied)}"]
+        for code, label in applications.STAGES.items():
+            lines.append(f"{label} · {sum(feed.marks[r.id]['stage'] == code for r in applied)}")
+        return "\n".join(lines), [[button("Мои отклики", "applied")], HOME]
+    if single is not None:
+        if single not in feed.by_id:
+            return "Запись не найдена.", [HOME]
+        return card(feed, feed.by_id[single], "card", 0, 1, note)
     if view not in VIEWS:
         return "Выбери раздел.", MENU
     rows = feed.select(view)
     if not rows:
-        return note + VIEWS[view] + " · пока пусто.", [HOME]
+        return note + VIEWS[view] + " · пока пусто.", [[button("Состояние", "status")], HOME]
     index = min(index, len(rows)-1)
-    r = rows[index]
+    return card(feed, rows[index], view, index, len(rows), note)
+
+
+def card(feed, r, view, index, total, note):
     flags = feed.marks.get(r.id, {})
-    heading = "Впервые в базе за 72 ч" if view == "new" else VIEWS[view]
+    heading = "Впервые в базе за 72 ч" if view == "new" else VIEWS.get(view, "Вакансия")
     date = "Создано" if r.date_kind == "created" else "Опубликовано"
-    text = [note + f"{heading} · {index+1}/{len(rows)} · #{r.id}", clean(r.title),
+    text = [note + f"{heading} · {index+1}/{total} · #{r.id}", clean(r.title),
             clean(r.company) + " · " + clean(r.location),
             f"{r.score}/100 · {r.view} · {r.source_status} · {r.provider}",
             f"{date} {str(r.published_at or 'неизвестно')[:10]} · в базе с {feed.first[r.id][:10]}",
@@ -88,20 +155,23 @@ def screen(feed, command):
     text.extend(clean(l["evidence"]) for l in r.languages)
     if r.view != "shortlist" or any("90 days" in x for x in r.reasons):
         text.extend(clean(x) for x in r.reasons[:7])
-    if flags.get("applied_at"):
-        text.append("Отклик отмечен " + flags["applied_at"][:10])
+    if flags.get("applied"):
+        text.append("Этап · " + applications.STAGES.get(flags["stage"], "Откликнулась"))
+        if flags.get("applied_at"):
+            text.append("Дата отклика " + flags["applied_at"][:10])
     keyboard = []
     if urlsplit(r.url).scheme == "https" and len(r.url) <= 1500 and not any(c.isspace() for c in r.url):
         keyboard.append([{"text": "Открыть вакансию ↗", "url": r.url}])
 
     def action(label, key):
-        return button(label, f"{key}:{r.id}:{view}:{index}")
+        rev = f":{flags.get('revision', 0)}" if key in ("apply", "undo") else ""
+        return button(label, f"{key}:{r.id}:{view}:{index}{rev}")
 
     keyboard.append([action("Убрать ⭐", "unsave") if flags.get("saved") else action("⭐ Сохранить", "save"),
-                     action("Снять отметку", "undo") if flags.get("applied") else action("✅ Откликнулась", "apply")])
+                     button("Этапы и история", f"stage:{r.id}") if flags.get("applied") else action("✅ Откликнулась", "apply")])
     keyboard.append([action("Вернуть", "restore") if flags.get("hidden") else action("Скрыть", "hide")])
     keyboard.append(([button("←", f"{view}:{index-1}")] if index else []) + HOME +
-                    ([button("→", f"{view}:{index+1}")] if index+1 < len(rows) else []))
+                    ([button("→", f"{view}:{index+1}")] if index+1 < total else []))
     return "\n".join(text), keyboard
 
 
@@ -152,7 +222,8 @@ def handle(feed, update, code, api, demo=False):
     text, keys = screen(feed, command)
     payload = dict(chat_id=user, text=("DEMO\n" if demo else "") + text,
                    reply_markup={"inline_keyboard": keys}, link_preview_options={"is_disabled": True})
-    if cb:
+    # Preserve the digest so the other cards stay reachable.
+    if cb and not command.startswith("card:"):
         try:
             api("editMessageText", message_id=msg["message_id"], **payload)
             return
@@ -163,7 +234,7 @@ def handle(feed, update, code, api, demo=False):
 
 
 def run(path, settings, preview, demo, daily=False, digest_preview=False):
-    if not path.is_file():
+    if not path.is_file() and not daily:
         raise ValueError("Сначала выполни python -m app demo или python -m app collect")
     profile = load_profile()
     with collection_lock(path.with_suffix(".bot")), connection(path) as db:
@@ -195,6 +266,7 @@ def run(path, settings, preview, demo, daily=False, digest_preview=False):
                 key = "offset:" + str(me["id"])
                 code = secrets.token_hex(8) if not feed.get("owner") else ""
                 print("@" + me["username"], "Отправь в личном чате /start " + code, flush=True)
+                feed.daily_enabled = daily
                 morning = None
                 if daily:
                     from app.daily import Morning

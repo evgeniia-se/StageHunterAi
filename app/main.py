@@ -158,6 +158,8 @@ def build_parser() -> argparse.ArgumentParser:
     listing.add_argument("--limit", type=int, default=30)
     listing.add_argument("--impact", action="store_true", help="Only configured mission areas")
     listing.add_argument("--demo", action="store_true", help="Read isolated demo database")
+    export = sub.add_parser("export", help="Export private application history as CSV under exports/")
+    export.add_argument("--demo", action="store_true")
     sub.add_parser("backup", help="Save a verified private SQLite snapshot under backups/")
     restore = sub.add_parser("restore", help="Restore snapshot to a NEW database only")
     restore.add_argument("snapshot", type=Path)
@@ -213,6 +215,15 @@ def main(argv: list[str] | None = None) -> int:
             from app.backup import snapshot
             result = snapshot(path) if args.command == "backup" else snapshot(args.snapshot, args.to or path)
             print("Verified SQLite copy:", result)
+            return 0
+        if args.command == "export":
+            from app.applications import export_history
+            from app.feed import Feed
+            if not path.is_file():
+                raise ValueError("Create a database first")
+            with connection(path) as db:
+                Feed(db, settings, load_profile())
+                print("Private application history:", export_history(db))
             return 0
         if args.command == "bot":
             from app.telegram import run

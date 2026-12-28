@@ -9,7 +9,12 @@ case "${1:-}" in
     docker compose config --quiet
     docker compose build
     docker compose run --rm --no-deps stagehunter boards
-    docker compose run --rm --no-deps stagehunter bot --digest-preview
+    if [ -f data/stagehunter.db ]; then
+        docker compose run --rm --no-deps stagehunter bot --digest-preview
+    else
+        docker compose run --rm --no-deps stagehunter demo
+        docker compose run --rm --no-deps stagehunter bot --demo --digest-preview
+    fi
     ;;
   start)
     if [ -z "${STAGEHUNTER_BOT_TOKEN:-}" ]; then

@@ -18,7 +18,7 @@ LOG = logging.getLogger(__name__)
 
 def refresh(path, settings, *, transport=None):
     seen = set()
-    good = total = 0
+    good = total = direct_ok = 0
     with collection_lock(path), connection(path) as db, httpx.Client(
         transport=transport, timeout=httpx.Timeout(15, connect=5),
         headers={"Accept": "application/json", "User-Agent": "StageHunterAI/0.0.7"},
@@ -26,13 +26,15 @@ def refresh(path, settings, *, transport=None):
         for run in collect_sources(Jobs(db), sources(settings, JsonClient(client))):
             total += 1
             good += run["status"] == "success"
+            if run["provider"] != "adzuna" and run["status"] == "success":
+                direct_ok += 1
             seen.update(row[0] for row in db.execute("""
                 SELECT DISTINCT s.job_id FROM source_observations o
                 JOIN job_sources s ON s.id=o.job_source_id
                 WHERE o.run_id=? AND o.observation='seen' AND s.authoritative=1
             """, (run["id"],)))
-    if not good:
-        raise RuntimeError("No successful feeds")
+    if not direct_ok:
+        raise RuntimeError("No successful employer feeds")
     return seen, good, total
 
 
@@ -51,20 +53,53 @@ def init(feed):
     """)
 
 
+def status(feed):
+    init(feed)
+    scheduled = getattr(feed, "daily_enabled", False)
+    lines = ["Сбор в 08:00 по Парижу " + ("включён" if scheduled else "выключен")]
+    latest = feed.db.execute("""
+        SELECT day,state FROM digest_days ORDER BY day DESC LIMIT 1
+    """).fetchone()
+    if latest:
+        label = "доставлена" if latest["state"] == "sent" else "доставка не подтверждена, проверь чат"
+        lines.append(f"Подборка {latest['day']} · {label}")
+    if scheduled and feed.get("daily_error"):
+        lines.append(feed.get("daily_error"))
+    runs = feed.db.execute("""
+        SELECT provider,scope,status,started_at FROM collection_runs
+        WHERE id IN (SELECT MAX(id) FROM collection_runs GROUP BY provider,scope)
+        ORDER BY id DESC
+    """).fetchall()
+    if runs:
+        failed = [r for r in runs if r["status"] != "success"]
+        lines.append(f"Последний запуск · {runs[0]['started_at'][:16]} UTC")
+        lines.append(f"Источники без ошибок при последней проверке · {len(runs)-len(failed)}/{len(runs)}")
+        for r in failed[:6]:
+            source = r["provider"] if r["provider"] == "adzuna" else r["scope"][:50]
+            lines.append(f"{source} · {r['status']}")
+    else:
+        lines.append("Сбор ещё не запускался.")
+    return "\n".join(lines)
+
+
 def message(rows, good=None, total=None):
     from app.telegram import clean, button
     text = ["StageHunter · Впервые замечены за 72 часа"]
     keys = []
     if good is not None:
         text.append(f"Источники без ошибок · {good}/{total}")
+        if good < total:
+            text.append("Проверены не все источники. Подробности в /status.")
     if not rows:
         text.append("Новых вариантов для утренней подборки нет.")
     for i, row in enumerate(rows, 1):
         label = "проверить" if row.view == "review" else "подборка"
         text.append(f"\n{i}. {clean(row.title)[:110]} · {clean(row.company)[:55]}\n"
                     f"{row.score}/100 · {label} · #{row.id}")
+        actions = [button(f"{i}. Карточка", f"card:{row.id}")]
         if row.url.startswith("https://") and len(row.url) <= 1200 and not any(c.isspace() for c in row.url):
-            keys.append([{"text": f"{i}. {clean(row.company)[:40]} ↗", "url": row.url}])
+            actions.append({"text": f"{clean(row.company)[:40]} ↗", "url": row.url})
+        keys.append(actions)
     keys.append([button("Новые", "new"), button("Меню", "start")])
     return dict(text="\n".join(text), reply_markup={"inline_keyboard": keys})
 
@@ -99,12 +134,15 @@ class Morning:
         self.feed, self.pool, self.path = feed, pool, path
         self.task = None
         self.retry_at = 0
+        self.retry_day = None
 
     def tick(self, api, now=None):
         from app.telegram import ApiError
         local = (now or datetime.now(PARIS)).astimezone(PARIS)
         day = local.date().isoformat()
-        if local.hour < 8 or not self.feed.get("owner") or time.monotonic() < self.retry_at:
+        if local.hour < 8 or not self.feed.get("owner"):
+            return
+        if self.retry_day == day and time.monotonic() < self.retry_at:
             return
         if self.feed.db.execute("SELECT 1 FROM digest_days WHERE day=?", (day,)).fetchone():
             return
@@ -118,8 +156,12 @@ class Morning:
             try:
                 result = task.result()
                 deliver(self.feed, day, result, api)
+                self.feed.put("daily_error", "")
                 print("StageHunter digest sent", day, flush=True)
             except Exception as exc:
                 delay = max(900, exc.delay if isinstance(exc, ApiError) else 0)
+                self.retry_day = day
                 self.retry_at = time.monotonic() + delay
+                error = "Сбой доставки" if isinstance(exc, ApiError) else "Сбой сбора"
+                self.feed.put("daily_error", f"{day} · {error}. Проверь источники и чат.")
                 LOG.warning("Daily job failed (%s). Check runs and digest status.", type(exc).__name__)
