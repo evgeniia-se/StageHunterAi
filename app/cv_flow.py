@@ -8,13 +8,13 @@ from pathlib import Path
 import re
 from tempfile import NamedTemporaryFile
 
-from app import cv, cv_ai
+from app import cv, cv_ai, cv_target
 from app.cv_documents import extract, pdf, portrait, MAX_FILE
 
 GUIDE = ("📄 Моё CV\nОтправь PDF с текстом или Word (.docx, .doc) до 5 МБ в этот чат. "
          "Сначала проверь PDF, затем подтверди замену. Исходный документ проходит через Telegram. "
          "Предыдущий текст сохраняется локально.\n\n"
-         "В карточке вакансии нажми «✨ Адаптировать CV». Редактура выполняется локально в Ollama. "
+         "В карточке вакансии нажми «✨ Адаптировать CV». Бот подбирает локальные варианты под вакансию. Для точечных правок используется Ollama. "
          "Фрагменты и готовый файл будут видны в этом чате.")
 
 
@@ -93,7 +93,7 @@ def run(feed, cmd, document, api, user):
     text = source.read_text()
     if cmd == "cvpdf":
         return send(text, "CV.pdf", "Текущее CV без изменений.")
-    match = re.fullmatch(r"(cvai|cvpick|cvout):([1-9]\d{0,17})(?::([a-f0-9]{16}):([0-7]))?", cmd)
+    match = re.fullmatch(r"(cvai|cvfine|cvpick|cvout):([1-9]\d{0,17})(?::([a-f0-9]{16}):([0-7]))?", cmd)
     if not match:
         return say("Открой /cv заново.")
     action, raw_id, tag, mask = match.groups()
@@ -107,6 +107,14 @@ def run(feed, cmd, document, api, user):
     draft = folder / f"draft-{job_id}.json"
     fallback = [key("📤 Скачать исходное CV", "cvpdf"), key("Порядок пунктов", "cv:"+raw_id)]
     if action == "cvai":
+        targeted = cv_target.tailor(text, job, folder / "target.json")
+        if targeted:
+            version, focus = targeted
+            send(version, f"CV-{job_id}.pdf", f"Черновик для вакансии #{job_id} · {focus}. "
+                 "Заголовок, вступление, проекты и навыки подобраны по объявлению из локальных вариантов. Проверь перед отправкой.")
+            return say("Исходное CV сохранено. Можно отдельно запросить точечные правки исходника в Ollama.",
+                       key("Правки исходника с ИИ", f"cvfine:{job_id}"), *fallback)
+    if action in ("cvai", "cvfine"):
         say("Проверяю формулировки в локальной модели. Это может занять около минуты.")
         try:
             reasons = Counter()

@@ -342,7 +342,7 @@ def handle(feed, update, code, api, demo=False):
         command = raw.split()[0][1:].split("@")[0]
         if not command.isascii() or not command.isalpha():
             return
-    if command in ("cv", "cvpdf") or command.startswith(("cvuse:", "cvdrop:", "cvai:", "cvpick:", "cvout:")):
+    if command in ("cv", "cvpdf") or command.startswith(("cvuse:", "cvdrop:", "cvai:", "cvfine:", "cvpick:", "cvout:")):
         if demo or not getattr(feed, "live_cv", False):
             return api("sendMessage", chat_id=user, text="CV доступно в личном боте.")
         try:
