@@ -100,3 +100,19 @@ class BotTests(unittest.TestCase):
                "chat": {"id": 11, "type": "private"}}}}, "", self.api)
         self.assertEqual([x.args[0] for x in self.api.call_args_list], ["answerCallbackQuery", "editMessageText"])
         self.assertTrue(self.feed.select("saved"))
+
+    def test_cv_from_card_to_local_file(self):
+        self.feed.put("owner", 11)
+        self.feed.live_cv = True
+        source = self.path.parent / "master.md"
+        source.write_text("- Git\n- SQL\n")
+        with patch("app.cv.SOURCE", source):
+            _, keys = screen(self.feed, "card:1")
+            for label in ("Порядок пунктов", "Выбрать", "Сохранить выбранное"):
+                cmd = next(b["callback_data"] for row in keys for b in row if b["text"].startswith(label))
+                handle(self.feed, {"callback_query": {"id": "q", "from": {"id": 11},
+                       "data": cmd, "message": {"message_id": 7,
+                       "chat": {"id": 11, "type": "private"}}}}, "", self.api)
+                keys = self.api.call_args.kwargs["reply_markup"]["inline_keyboard"]
+            output, = (source.parent / "versions").glob("*.md")
+            self.assertEqual(output.read_text(), "- SQL\n- Git\n")

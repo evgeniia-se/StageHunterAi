@@ -4,9 +4,12 @@ After=network-online.target
 
 [Service]
 Type=simple
-WorkingDirectory=%h/StageHunter
+WorkingDirectory=%h/work/StageHunterAi
 EnvironmentFile=%h/.config/stagehunter/token.env
-ExecStart=%h/StageHunter/.venv/bin/python -m app bot --daily
+Environment=STAGEHUNTER_REQUIRE_OWNER=1
+Environment=STAGEHUNTER_AI_PROVIDER=off
+ExecStartPre=%h/work/StageHunterAi/.venv/bin/python -m app doctor
+ExecStart=%h/work/StageHunterAi/.venv/bin/python -m app bot --daily
 Restart=on-failure
 RestartSec=60
 UMask=0077

@@ -1,0 +1,9 @@
+[Unit]
+Description=Verify and save a StageHunter SQLite snapshot
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/work/StageHunterAi
+ExecStart=%h/work/StageHunterAi/.venv/bin/python -m app backup
+UMask=0077
+NoNewPrivileges=true

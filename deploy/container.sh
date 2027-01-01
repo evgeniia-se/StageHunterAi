@@ -3,7 +3,7 @@ set -eu
 cd "$(dirname "$0")/.."
 umask 077
 export LOCAL_UID="$(id -u)" LOCAL_GID="$(id -g)"
-mkdir -p data backups
+mkdir -p data backups cv
 case "${1:-}" in
   check)
     docker compose config --quiet

@@ -8,7 +8,7 @@ StageHunter grew out of my own internship search at 42 Paris. The first strict f
 
 [Первый запуск на Ubuntu и настройка ИИ](docs/START_HERE_RU.md) · [Change log](docs/CHANGELOG.md)
 
-Run `python -m app bot --digest-preview` for a local preview or `python -m app bot --daily` for a morning summary at 08:00 Europe/Paris. See [daily setup](docs/DAILY-RU.md).
+Run `python -m app bot --digest-preview` for a local preview or `python -m app bot --daily` for a morning summary at 08:00 Europe/Paris. See [Ubuntu production setup](docs/PRODUCTION-RU.md).
 
 Target roles: Software Engineering, Backend, Full Stack, Data Analysis, BI, AI Automation, QA, Business Analysis and IT Consulting. Socially useful work is a configurable preference, not an automatic judgment about a company or employer.
 

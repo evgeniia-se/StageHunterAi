@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from app import applications
+from app import applications, cv, cv_flow
 from app.matching.requirements import details, summary
 from app.services import analysis
 from app.feed import Feed, ACTIONS, TOPICS, VIEWS
@@ -30,7 +30,7 @@ HOME = [button("🏠 Меню", "start")]
 MENU = pairs([button(label, key) for key, label in VIEWS.items()] +
              [button("Статистика", "stats"), button("Настройки", "settings"),
               button("Состояние", "status"), button("Помощь", "help"),
-              button("🔍 ИИ-разбор", "analysis")])
+              button("🔍 ИИ-разбор", "analysis"), button("📥 Загрузить CV", "cv")])
 
 
 def clean(text):
@@ -117,6 +117,16 @@ def screen(feed, command):
         return "Открой меню заново.", [HOME]
     parts = command.split(":")
     view = parts[0]
+    if command == "cv":
+        return cv_flow.GUIDE, [HOME]
+    cv_match = cv.COMMAND.fullmatch(command)
+    if cv_match:
+        if not getattr(feed, "live_cv", False):
+            return "Адаптация CV доступна в личном боте.", [HOME]
+        try:
+            return cv.review(feed, cv_match, button)
+        except (OSError, UnicodeError):
+            return "Проверь кодировку UTF-8 и права доступа к папке cv.", [HOME]
     if command == "analysis":
         return analysis_screen(feed)
     if re.fullmatch(r"(explain|analyze):[1-9][0-9]{0,17}", command):
@@ -144,7 +154,7 @@ def screen(feed, command):
                 "⭐ добавляет в /saved. Отправь заявку сама на сайте работодателя. "
                 "«Откликнулась» только записывает дату.\n"
                 "В /applications меняй этапы и смотри историю. "
-                "/analysis открывает ИИ-разбор. /status показывает состояние сбора и рассылки.", [HOME])
+                "/cv открывает загрузку и скачивание резюме. /analysis открывает ИИ-разбор. /status показывает состояние сбора и рассылки.", [HOME])
     if view == "status":
         from app.daily import status
         return status(feed), [HOME]
@@ -253,6 +263,10 @@ def card(feed, r, view, index, total, note):
         label = "Разобрать локально" if analysis.Policy.from_env().local else "Разобрать с ИИ · 1 запрос"
         keyboard.append([button(label, f"analyze:{r.id}")])
 
+    if getattr(feed, "live_cv", False):
+        keyboard.append([button("✨ Адаптировать CV", f"cvai:{r.id}")])
+        keyboard.append([button("Порядок пунктов", f"cv:{r.id}"), button("📤 Скачать CV", "cvpdf")])
+
     def action(label, key):
         rev = f":{flags.get('revision', 0)}" if key in ("apply", "undo") else ""
         return button(label, f"{key}:{r.id}:{view}:{index}{rev}")
@@ -272,7 +286,25 @@ class ApiError(Exception):
 
 def call(client, method, **payload):
     try:
-        res = client.post(method, json=payload)
+        if method == "downloadCV":
+            info = call(client, "getFile", file_id=payload["file_id"])
+            path = info["file_path"]
+            if not re.fullmatch(r"documents/[A-Za-z0-9_-]+[.][A-Za-z0-9]+", path):
+                raise ApiError(400)
+            url = client.base_url.copy_with(path="/file" + client.base_url.path + path)
+            data = bytearray()
+            with client.stream("GET", url) as response:
+                response.raise_for_status()
+                for chunk in response.iter_bytes():
+                    if len(data) + len(chunk) > cv_flow.MAX_FILE:
+                        raise ApiError(400)
+                    data.extend(chunk)
+            return bytes(data)
+        if method == "sendDocument":
+            files = {"document": (payload.pop("filename"), payload.pop("content"), "application/pdf")}
+            res = client.post(method, data=payload, files=files)
+        else:
+            res = client.post(method, json=payload)
         body = res.json()
         if not body.get("ok"):
             raise ApiError(body.get("error_code", res.status_code),
@@ -296,6 +328,7 @@ def handle(feed, update, code, api, demo=False):
         feed.put("owner", user)
     elif owner != str(user):
         return
+    document = msg.get("document") if not cb else None
     if cb:
         try:
             api("answerCallbackQuery", callback_query_id=cb["id"])
@@ -303,12 +336,22 @@ def handle(feed, update, code, api, demo=False):
             pass
         command = cb.get("data", "")
     else:
-        raw = msg.get("text", "")
+        raw = "/cv" if document else msg.get("text", "")
         if not raw.startswith("/"):
             return
         command = raw.split()[0][1:].split("@")[0]
         if not command.isascii() or not command.isalpha():
             return
+    if command in ("cv", "cvpdf") or command.startswith(("cvuse:", "cvdrop:", "cvai:", "cvpick:", "cvout:")):
+        if demo or not getattr(feed, "live_cv", False):
+            return api("sendMessage", chat_id=user, text="CV доступно в личном боте.")
+        try:
+            return cv_flow.run(feed, command, document, api, user)
+        except ApiError:
+            return api("sendMessage", chat_id=user, text="Ошибка передачи CV в Telegram. Проверь чат перед повтором.")
+        except Exception as exc:
+            print("CV operation failed", type(exc).__name__, flush=True)
+            return api("sendMessage", chat_id=user, text="Не удалось обработать CV. Проверь формат, наличие текстового слоя и зависимости PDF. Для старого DOC попробуй DOCX.")
     text, keys = screen(feed, command)
     payload = dict(chat_id=user, text=("DEMO\n" if demo else "") + text,
                    reply_markup={"inline_keyboard": keys}, link_preview_options={"is_disabled": True})
@@ -322,6 +365,18 @@ def handle(feed, update, code, api, demo=False):
             if exc.code != 400:
                 raise
     api("sendMessage", **payload)
+
+
+def verify_identity(db, bot_id):
+    # Older databases recorded only the polling cursor for each bot.
+    saved = db.execute("SELECT value FROM bot_preferences WHERE key='bot_id'").fetchone()
+    if saved:
+        matches = saved[0] == str(bot_id)
+    else:
+        keys = {row[0] for row in db.execute("SELECT key FROM bot_preferences WHERE key GLOB 'offset:*'")}
+        matches = not keys or keys == {f"offset:{bot_id}"}
+    if not matches:
+        raise ValueError("База связана с другим Telegram-ботом. Проверь токен и путь к базе.")
 
 
 def run(path, settings, preview, demo, daily=False, digest_preview=False):
@@ -344,6 +399,7 @@ def run(path, settings, preview, demo, daily=False, digest_preview=False):
                 print(text, [[b["text"] for b in line] for line in keys], sep="\n")
             return 0
         feed.live_ai = not demo
+        feed.live_cv = not demo
         if not demo and not os.path.isfile("config/candidate.local.json"):
             print("Используется пример профиля. Свои навыки можно указать в config/candidate.local.json.", flush=True)
         if feed.live_ai and analysis.Policy.from_env().local:
@@ -365,9 +421,15 @@ def run(path, settings, preview, demo, daily=False, digest_preview=False):
                 me = api("getMe")
                 if api("getWebhookInfo").get("url"):
                     raise ValueError("У бота активен webhook. Используй отдельного бота.")
+                if not demo:
+                    verify_identity(db, me["id"])
                 key = "offset:" + str(me["id"])
                 code = secrets.token_hex(8) if not feed.get("owner") else ""
-                print("@" + me["username"], "Отправь в личном чате /start " + code, flush=True)
+                if code and os.getenv("STAGEHUNTER_REQUIRE_OWNER") == "1":
+                    raise ValueError("Сначала привяжи владельца через bash run.sh start в личном терминале.")
+                if not demo and not code and not feed.get("bot_id"):
+                    feed.put("bot_id", me["id"])
+                print("@" + me["username"], "Отправь в личном чате /start " + code if code else "Владелец привязан", flush=True)
                 feed.daily_enabled = daily
                 morning = None
                 if daily:

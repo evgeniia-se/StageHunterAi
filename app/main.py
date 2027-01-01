@@ -163,6 +163,8 @@ def build_parser() -> argparse.ArgumentParser:
     analyze.add_argument("--id", type=int, required=True)
     export = sub.add_parser("export", help="Export private application history as CSV under exports/")
     export.add_argument("--demo", action="store_true")
+    doctor = sub.add_parser("doctor", help="Check an existing personal deployment without sending messages")
+    doctor.add_argument("--online", action="store_true", help="Check Telegram identity and webhook without polling")
     sub.add_parser("backup", help="Save a verified private SQLite snapshot under backups/")
     restore = sub.add_parser("restore", help="Restore snapshot to a NEW database only")
     restore.add_argument("snapshot", type=Path)
@@ -214,6 +216,9 @@ def main(argv: list[str] | None = None) -> int:
         path = DEMO_DB if is_demo else settings.database_path
         if not is_demo and path.resolve() == DEMO_DB.resolve():
             raise ValueError("The live database cannot use the reserved demo path")
+        if args.command == "doctor":
+            from app.doctor import check
+            return check(settings, args.online)
         if args.command in ("backup", "restore"):
             from app.backup import snapshot
             result = snapshot(path) if args.command == "backup" else snapshot(args.snapshot, args.to or path)
